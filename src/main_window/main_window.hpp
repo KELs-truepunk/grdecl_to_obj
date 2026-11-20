@@ -5,6 +5,7 @@
 #include <QVTKOpenGLNativeWidget.h>
 #include <QDoubleSpinBox>
 #include <QLabel>
+#include <QComboBox>
 #include <vector>
 
 // Главное окно: загрузка модели и параметров, настройка масштаба, просмотр и экспорт.
@@ -36,7 +37,7 @@ private:
     std::vector<float> current_zcorn; // Глубины углов ячеек из ZCORN.
     std::vector<float> current_actnum; // Признак активности каждой ячейки из ACTNUM.
     std::vector<float> current_fluids; // Значения свойства, используемые для раскраски.
-
+    QComboBox* filterCombo; 
     // Виджеты и компоненты VTK, которые обновляются при перестроении сцены.
     QVTKOpenGLNativeWidget* vtkWidget;
     vtkSmartPointer<vtkRenderer> renderer;

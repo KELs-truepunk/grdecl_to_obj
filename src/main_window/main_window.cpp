@@ -61,7 +61,14 @@ void MainWindow::setup_ui() {
     zScaleSpin->setValue(1.0);
     connect(zScaleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::refresh_3d_view);
     sidebarLayout->addWidget(zScaleSpin);
-
+    
+    sidebarLayout->addWidget(new QLabel("Фильтр (только газ/нефть):", sidebar));
+    filterCombo = new QComboBox(sidebar);
+    filterCombo->addItem("Показать всё (вода + газ)");
+    filterCombo->addItem("Только коллектор (FLUIDS=5)");
+    connect(filterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::refresh_3d_view);
+    sidebarLayout->addWidget(filterCombo);
+    
     QPushButton* btnExport = new QPushButton("Экспорт в .OBJ", sidebar);
     connect(btnExport, &QPushButton::clicked, this, &MainWindow::export_obj);
     sidebarLayout->addWidget(btnExport);
@@ -149,9 +156,20 @@ void MainWindow::refresh_3d_view() {
     if (current_dims.empty()) return;
 
     float zVal = zScaleSpin->value();
+        // Копируем оригинальный ACTNUM
+    std::vector<float> filtered_actnum = current_actnum;
     
-    // Перестраиваем геометрию с текущим вертикальным масштабом.
-    auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, current_actnum, current_fluids, zVal);
+    // Применяем фильтр
+    if (filterCombo->currentIndex() == 1 && has_fluids && !current_fluids.empty()) {
+        for (size_t i = 0; i < filtered_actnum.size(); ++i) {
+            if (i < current_fluids.size() && current_fluids[i] != 5.0f) {
+                filtered_actnum[i] = 0.0f; // Гасим воду
+            }
+        }
+    }
+
+    // И передаем filtered_actnum вместо current_actnum:
+    auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, filtered_actnum, current_fluids, zVal);
     
     if (mesh.vertices.empty()) {
         QMessageBox::warning(this, "Внимание", "Сетка пуста.");
