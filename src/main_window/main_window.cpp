@@ -7,6 +7,7 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QGroupBox>
+#include <QSignalBlocker>
 #include <algorithm>
 #include <exception>
 #include <iostream>
@@ -22,6 +23,7 @@
 #include "print/print_pipeline.hpp"
 #include "print/marching_tetrahedra.hpp"
 #include "print/stl_writer.hpp"
+#include "print/mesh_exporters.hpp"
 
 // Компоненты VTK отвечают за построение и отображение трёхмерной сетки.
 #include <vtkProperty.h>
@@ -56,45 +58,87 @@ void MainWindow::setup_ui() {
     sidebar->setFixedWidth(280);
     QVBoxLayout* sidebarLayout = new QVBoxLayout(sidebar);
 
-    QPushButton* btnLoad = new QPushButton("Открыть .GRDECL файл", sidebar);
-    connect(btnLoad, &QPushButton::clicked, this, &MainWindow::open_file_dialog);
+    // Одна кнопка импорта: режим выбирается рядом, чтобы не дублировать открытие файла.
+    sidebarLayout->addWidget(new QLabel("Режим импорта:", sidebar));
+    importModeCombo = new QComboBox(sidebar);
+    importModeCombo->addItem("Обычная сетка");
+    importModeCombo->addItem("Модель для печати");
+    connect(importModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::apply_import_mode);
+    sidebarLayout->addWidget(importModeCombo);
+
+    QPushButton* btnLoad = new QPushButton("Открыть .GRDECL", sidebar);
+    connect(btnLoad, &QPushButton::clicked, this, &MainWindow::open_import_dialog);
     sidebarLayout->addWidget(btnLoad);
 
-    QPushButton* btnLoadParams = new QPushButton("Загрузить параметры (FLUIDS)", sidebar);
+    btnLoadParams = new QPushButton("Загрузить параметры (FLUIDS)", sidebar);
     connect(btnLoadParams, &QPushButton::clicked, this, &MainWindow::open_parameters_dialog);
     sidebarLayout->addWidget(btnLoadParams);
 
-    QPushButton* btnLoadPrint = new QPushButton("Импорт .GRDECL (для 3D-печати)", sidebar);
-    connect(btnLoadPrint, &QPushButton::clicked, this, &MainWindow::open_print_dialog);
-    sidebarLayout->addWidget(btnLoadPrint);
+    printOptionsBox = new QGroupBox("Модель для печати", sidebar);
+    QVBoxLayout* printLayout = new QVBoxLayout(printOptionsBox);
 
-    sidebarLayout->addWidget(new QLabel("Печать: размер, мм", sidebar));
-    printSizeSpin = new QDoubleSpinBox(sidebar);
+    printLayout->addWidget(new QLabel("Свойство", printOptionsBox));
+    printKeywordCombo = new QComboBox(printOptionsBox);
+    connect(printKeywordCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::refresh_print_codes);
+    printLayout->addWidget(printKeywordCombo);
+
+    printLayout->addWidget(new QLabel("Код (активных ячеек)", printOptionsBox));
+    printCodeCombo = new QComboBox(printOptionsBox);
+    printLayout->addWidget(printCodeCombo);
+
+    btnBuildPrint = new QPushButton("Построить печатную модель", printOptionsBox);
+    connect(btnBuildPrint, &QPushButton::clicked, this, &MainWindow::build_print_model);
+    printLayout->addWidget(btnBuildPrint);
+
+    printLayout->addWidget(new QLabel("Размер, мм", printOptionsBox));
+    printSizeSpin = new QDoubleSpinBox(printOptionsBox);
     printSizeSpin->setRange(10.0, 500.0);
     printSizeSpin->setValue(140.0);
     printSizeSpin->setSuffix(" мм");
-    sidebarLayout->addWidget(printSizeSpin);
+    printLayout->addWidget(printSizeSpin);
 
-    sidebarLayout->addWidget(new QLabel("Печать: шаг, мм", sidebar));
-    printPitchSpin = new QDoubleSpinBox(sidebar);
+    printLayout->addWidget(new QLabel("Шаг по XY, мм", printOptionsBox));
+    printPitchSpin = new QDoubleSpinBox(printOptionsBox);
     printPitchSpin->setRange(0.1, 10.0);
     printPitchSpin->setSingleStep(0.05);
     printPitchSpin->setDecimals(2);
     printPitchSpin->setValue(0.25);
-    sidebarLayout->addWidget(printPitchSpin);
+    connect(printPitchSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, [this](double value) {
+                if (!layer_pitch_user_set) {
+                    const QSignalBlocker block(printLayerPitchSpin);
+                    printLayerPitchSpin->setValue(value);
+                }
+            });
+    printLayout->addWidget(printPitchSpin);
 
-    sidebarLayout->addWidget(new QLabel("Печать: вертикаль", sidebar));
-    printVerticalSpin = new QDoubleSpinBox(sidebar);
+    printLayout->addWidget(new QLabel("Шаг по Z, мм", printOptionsBox));
+    printLayerPitchSpin = new QDoubleSpinBox(printOptionsBox);
+    printLayerPitchSpin->setRange(0.1, 10.0);
+    printLayerPitchSpin->setSingleStep(0.05);
+    printLayerPitchSpin->setDecimals(2);
+    printLayerPitchSpin->setValue(0.25);
+    connect(printLayerPitchSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, [this](double) { layer_pitch_user_set = true; });
+    printLayout->addWidget(printLayerPitchSpin);
+
+    printLayout->addWidget(new QLabel("Вертикальный масштаб", printOptionsBox));
+    printVerticalSpin = new QDoubleSpinBox(printOptionsBox);
     printVerticalSpin->setRange(0.01, 20.0);
     printVerticalSpin->setSingleStep(0.1);
     printVerticalSpin->setValue(1.0);
-    sidebarLayout->addWidget(printVerticalSpin);
+    printLayout->addWidget(printVerticalSpin);
 
-    printLargestOnly = new QCheckBox("Только самое большое тело", sidebar);
+    printLargestOnly = new QCheckBox("Только самое большое тело", printOptionsBox);
     printLargestOnly->setChecked(true);
-    sidebarLayout->addWidget(printLargestOnly);
+    printLayout->addWidget(printLargestOnly);
 
-    sidebarLayout->addWidget(new QLabel("Z-Scale:", sidebar));
+    sidebarLayout->addWidget(printOptionsBox);
+
+    zScaleLabel = new QLabel("Z-Scale:", sidebar);
+    sidebarLayout->addWidget(zScaleLabel);
     zScaleSpin = new QDoubleSpinBox(sidebar);
     zScaleSpin->setRange(1.0, 50.0);
     zScaleSpin->setSingleStep(1.0);
@@ -102,7 +146,8 @@ void MainWindow::setup_ui() {
     connect(zScaleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::refresh_3d_view);
     sidebarLayout->addWidget(zScaleSpin);
     
-    sidebarLayout->addWidget(new QLabel("Фильтр (только газ/нефть):", sidebar));
+    filterLabel = new QLabel("Фильтр (только газ/нефть):", sidebar);
+    sidebarLayout->addWidget(filterLabel);
     filterCombo = new QComboBox(sidebar);
     filterCombo->addItem("Показать всё (вода + газ)");
     filterCombo->addItem("Только коллектор (FLUIDS=5)");
@@ -180,7 +225,7 @@ void MainWindow::setup_ui() {
     connect(btnExport, &QPushButton::clicked, this, &MainWindow::export_obj);
     sidebarLayout->addWidget(btnExport);
 
-    QPushButton* btnExportStl = new QPushButton("Экспорт в .STL", sidebar);
+    btnExportStl = new QPushButton("Экспорт в .STL", sidebar);
     connect(btnExportStl, &QPushButton::clicked, this, &MainWindow::export_stl);
     sidebarLayout->addWidget(btnExportStl);
 
@@ -188,23 +233,24 @@ void MainWindow::setup_ui() {
     connect(btnExportPly, &QPushButton::clicked, this, &MainWindow::export_ply);
     sidebarLayout->addWidget(btnExportPly);
 
-    QPushButton* btnExportVtk = new QPushButton("Экспорт в .VTK", sidebar);
+    btnExportVtk = new QPushButton("Экспорт в .VTK", sidebar);
     connect(btnExportVtk, &QPushButton::clicked, this, &MainWindow::export_vtk);
     sidebarLayout->addWidget(btnExportVtk);
 
-    QPushButton* btnExportVtu = new QPushButton("Экспорт в .VTU", sidebar);
+    btnExportVtu = new QPushButton("Экспорт в .VTU", sidebar);
     connect(btnExportVtu, &QPushButton::clicked, this, &MainWindow::export_vtu);
     sidebarLayout->addWidget(btnExportVtu);
 
-    QPushButton* btnExportPrint = new QPushButton("Сохранить STL (печать)", sidebar);
-    connect(btnExportPrint, &QPushButton::clicked, this, &MainWindow::export_print_stl);
-    sidebarLayout->addWidget(btnExportPrint);
+    btnExportPrintStl = new QPushButton("Сохранить STL (печать)", sidebar);
+    connect(btnExportPrintStl, &QPushButton::clicked, this, &MainWindow::export_print_stl);
+    sidebarLayout->addWidget(btnExportPrintStl);
 
     statusLabel = new QLabel("Модель не загружена", sidebar);
     statusLabel->setWordWrap(true);
     sidebarLayout->addWidget(statusLabel);
 
     sidebarLayout->addStretch();
+    apply_import_mode();
     mainLayout->addWidget(sidebar);
 
     vtkWidget = new QVTKOpenGLNativeWidget(centralWidget);
@@ -286,6 +332,28 @@ void MainWindow::open_file_dialog() {
     }
 }
 
+void MainWindow::apply_import_mode() {
+    const bool printing = importModeCombo->currentIndex() == 1;
+    printOptionsBox->setVisible(printing);
+    btnLoadParams->setVisible(!printing);
+    zScaleLabel->setVisible(!printing);
+    zScaleSpin->setVisible(!printing);
+    filterLabel->setVisible(!printing);
+    filterCombo->setVisible(!printing);
+    btnExportStl->setVisible(!printing);
+    btnExportVtk->setVisible(!printing);
+    btnExportVtu->setVisible(!printing);
+    btnExportPrintStl->setVisible(printing);
+}
+
+void MainWindow::open_import_dialog() {
+    if (importModeCombo->currentIndex() == 1) {
+        open_print_dialog();
+    } else {
+        open_file_dialog();
+    }
+}
+
 void MainWindow::open_print_dialog() {
     const QString deck_path = QFileDialog::getOpenFileName(
         this, "Импорт GRDECL для 3D-печати", "",
@@ -294,30 +362,120 @@ void MainWindow::open_print_dialog() {
 
     const std::string deck = deck_path.toStdString();
     std::string property;
+    bool cursor_set = false;
     try {
         property = grdecl_print::find_property_file(deck, "FLUIDS");
+        if (property.empty()) {
+            const QString manual = QFileDialog::getOpenFileName(
+                this, "Выберите файл со свойством (FLUIDS/SAT_ZONES)", "",
+                "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
+            if (manual.isEmpty()) return;
+            property = manual.toStdString();
+        }
+
+        auto keywords = grdecl_print::find_property_keywords(property);
+        if (keywords.empty()) {
+            QMessageBox::warning(this, "Печатная модель",
+                                 "В файле свойства не найдены FLUIDS/SAT_ZONES/SATNUM/PORO.");
+            return;
+        }
+
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        cursor_set = true;
+        {
+            const QSignalBlocker block(printKeywordCombo);
+            printKeywordCombo->clear();
+            std::string chosen = keywords.front();
+            for (const std::string& keyword : keywords) {
+                printKeywordCombo->addItem(QString::fromStdString(keyword),
+                                           QString::fromStdString(keyword));
+                if (keyword == "FLUIDS") chosen = keyword;
+            }
+            const int chosen_index = printKeywordCombo->findData(
+                QString::fromStdString(chosen));
+            if (chosen_index >= 0) printKeywordCombo->setCurrentIndex(chosen_index);
+        }
+
+        const std::string chosen =
+            printKeywordCombo->currentData().toString().toStdString();
+        const auto codes = grdecl_print::list_property_codes(deck, property, chosen);
+        QApplication::restoreOverrideCursor();
+        cursor_set = false;
+        if (codes.empty()) {
+            QMessageBox::warning(this, "Печатная модель",
+                                 "В свойстве нет значений ячеек.");
+            return;
+        }
+        fill_print_codes_ui(codes);
     } catch (const std::exception& e) {
+        if (cursor_set) QApplication::restoreOverrideCursor();
         QMessageBox::critical(this, "Печатная модель",
-                              QString("Ошибка поиска свойства: %1").arg(e.what()));
+                              QString("Ошибка чтения свойства: %1").arg(e.what()));
         return;
     }
-    if (property.empty()) {
-        const QString manual = QFileDialog::getOpenFileName(
-            this, "Выберите файл со свойством FLUIDS", "",
-            "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
-        if (manual.isEmpty()) return;
-        property = manual.toStdString();
+
+    pending_deck = deck;
+    pending_property = property;
+    pending_keyword = printKeywordCombo->currentData().toString().toStdString();
+    statusLabel->setText(
+        QString("Подготовлено для печати:\n%1\nСвойство: %2 (%3)\n"
+                "Нажмите «Построить печатную модель».")
+            .arg(deck_path)
+            .arg(QString::fromStdString(pending_property))
+            .arg(QString::fromStdString(pending_keyword)));
+}
+
+void MainWindow::fill_print_codes_ui(
+    const std::vector<grdecl_print::PropertyCode>& codes) {
+    printCodeCombo->clear();
+    int code5_index = -1;
+    int max_index = 0;
+    size_t largest_active = 0;
+    for (size_t i = 0; i < codes.size(); ++i) {
+        const auto& item = codes[i];
+        printCodeCombo->addItem(
+            QString("код %1 — %2 активных").arg(item.code).arg(item.active_cells),
+            item.code);
+        if (item.code == 5) code5_index = static_cast<int>(i);
+        if (item.active_cells > largest_active) {
+            largest_active = item.active_cells;
+            max_index = static_cast<int>(i);
+        }
+    }
+    // Код 5 — эталонный для печати; если его нет, берём самый крупный.
+    printCodeCombo->setCurrentIndex(code5_index >= 0 ? code5_index : max_index);
+}
+
+void MainWindow::refresh_print_codes() {
+    if (pending_deck.empty() || pending_property.empty()) return;
+    const std::string keyword =
+        printKeywordCombo->currentData().toString().toStdString();
+    if (keyword.empty()) return;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const auto codes = grdecl_print::list_property_codes(
+            pending_deck, pending_property, keyword);
+        QApplication::restoreOverrideCursor();
+        if (!codes.empty()) fill_print_codes_ui(codes);
+    } catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, "Печатная модель",
+                             QString("Не удалось прочитать коды: %1").arg(e.what()));
+    }
+}
+
+void MainWindow::build_print_model() {
+    if (pending_deck.empty() || pending_property.empty()) {
+        QMessageBox::warning(this, "Печатная модель",
+                             "Сначала откройте GRDECL в режиме «Модель для печати».");
+        return;
     }
 
-    bool accepted = false;
-    const int code = QInputDialog::getInt(
-        this, "Код коллектора", "Код FLUIDS для печати:", 5, 0, 100, 1, &accepted);
-    if (!accepted) return;
-
     grdecl_print::PrintOptions options;
-    options.code = code;
+    options.code = printCodeCombo->currentData().toInt();
     options.size_mm = printSizeSpin->value();
     options.pitch_mm = printPitchSpin->value();
+    options.layer_pitch_mm = printLayerPitchSpin->value();
     options.vertical_scale = printVerticalSpin->value();
     options.largest_body_only = printLargestOnly->isChecked();
 
@@ -325,7 +483,7 @@ void MainWindow::open_print_dialog() {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try {
         result = grdecl_print::build_print_mesh(
-            deck, property, "FLUIDS", options);
+            pending_deck, pending_property, pending_keyword, options);
     } catch (const std::exception& e) {
         QApplication::restoreOverrideCursor();
         QMessageBox::critical(this, "Печатная модель",
@@ -339,7 +497,10 @@ void MainWindow::open_print_dialog() {
                              QString::fromStdString(result.error));
         return;
     }
+    apply_print_result(result, options.code);
+}
 
+void MainWindow::apply_print_result(const grdecl_print::PrintResult& result, int code) {
     has_print_mesh = true;
     print_vertices = result.vertices;
     editor.set_print(grdecl_editor::PrintState{result.vertices});
@@ -374,7 +535,7 @@ void MainWindow::open_print_dialog() {
             .arg(validation.watertight ? "да" : "нет"));
 
     QMessageBox::information(this, "Печатная модель",
-        QString("Готово: %1 треугольников.\nСохраните STL кнопкой «Сохранить STL (печать)». ")
+        QString("Готово: %1 треугольников.\nСохраните STL кнопкой «Сохранить STL (печать)».")
             .arg(result.triangles));
 }
 
@@ -619,8 +780,24 @@ void MainWindow::open_parameters_dialog() {
         QMessageBox::critical(this, "Ошибка", QString("Ошибка парсинга параметров: %1").arg(e.what()));
     }
 }
+std::vector<float> MainWindow::visible_grid_vertices() const {
+    const auto& state = editor.grid();
+    const size_t blocks = state.vertices.size() / 24;
+    std::vector<float> out;
+    out.reserve(blocks * 24);
+    for (size_t block = 0; block < blocks; ++block) {
+        const size_t cell = block < state.cell_indices.size()
+                                ? state.cell_indices[block] : block;
+        if (cell < state.active.size() && state.active[cell] == 0) continue;
+        const size_t base = block * 24;
+        out.insert(out.end(), state.vertices.begin() + static_cast<ptrdiff_t>(base),
+                   state.vertices.begin() + static_cast<ptrdiff_t>(base + 24));
+    }
+    return out;
+}
+
 void MainWindow::export_obj() {
-    if (current_dims.empty()) {
+    if (editor.kind() == grdecl_editor::MeshEditor::Kind::None) {
         QMessageBox::warning(this, "Предупреждение", "Сначала откройте файл!");
         return;
     }
@@ -629,24 +806,20 @@ void MainWindow::export_obj() {
     if (filePath.isEmpty()) return;
 
     try {
-        float zVal = zScaleSpin->value();
-        
-        // Экспортируем ту же геометрию и с тем же масштабом, что показаны в окне.
-        auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, current_actnum, current_fluids, zVal);
-
-        if (mesh.vertices.empty()) {
-            QMessageBox::warning(this, "Ошибка", "Нет данных для экспорта.");
-            return;
+        bool success = false;
+        if (editor.kind() == grdecl_editor::MeshEditor::Kind::Print) {
+            const grdecl_print::TriangleMesh mesh{editor.print().triangles};
+            success = grdecl_print::write_obj(filePath.toStdString(), mesh);
+        } else {
+            // Экспортируем видимые ячейки с учётом clip/удаления частей и Z-Scale.
+            auto vertices = visible_grid_vertices();
+            if (vertices.empty()) {
+                QMessageBox::warning(this, "Ошибка", "Нет данных для экспорта.");
+                return;
+            }
+            success = ObjExporter::export_cells(filePath.toStdString(), vertices,
+                                                true, 10.0f);
         }
-
-        bool success = ObjExporter::export_optimized_obj(
-            filePath.toStdString(), 
-            mesh.vertices, // Экспортёру нужны координаты вершин, значения свойств ему не требуются.
-            current_dims, 
-            current_actnum,
-            true,   
-            10.0f   
-        );
 
         if (success) {
             QMessageBox::information(this, "Успех", "Модель успешно сохранена!");
@@ -659,15 +832,17 @@ void MainWindow::export_obj() {
 }
 
 void MainWindow::export_stl() {
-    if (current_dims.empty()) return;
+    if (editor.kind() != grdecl_editor::MeshEditor::Kind::Grid) return;
     QString filePath = QFileDialog::getSaveFileName(this, "Сохранить как STL", "", "STL (*.stl);;All Files (*)");
     if (filePath.isEmpty()) return;
 
     try {
-        float zVal = zScaleSpin->value();
-        auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, current_actnum, current_fluids, zVal);
-        
-        if (StlExporter::export_to_stl(filePath.toStdString(), mesh.vertices)) {
+        auto vertices = visible_grid_vertices();
+        if (vertices.empty()) {
+            QMessageBox::warning(this, "Ошибка", "Нет данных для экспорта.");
+            return;
+        }
+        if (StlExporter::export_to_stl(filePath.toStdString(), vertices)) {
             QMessageBox::information(this, "Успех", "Сохранено в STL!");
         } else {
             QMessageBox::critical(this, "Ошибка", "Не удалось сохранить STL.");
@@ -678,15 +853,24 @@ void MainWindow::export_stl() {
 }
 
 void MainWindow::export_ply() {
-    if (current_dims.empty()) return;
+    if (editor.kind() == grdecl_editor::MeshEditor::Kind::None) return;
     QString filePath = QFileDialog::getSaveFileName(this, "Сохранить как PLY", "", "PLY (*.ply);;All Files (*)");
     if (filePath.isEmpty()) return;
 
     try {
-        float zVal = zScaleSpin->value();
-        auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, current_actnum, current_fluids, zVal);
-        
-        if (PlyExporter::export_to_ply(filePath.toStdString(), mesh.vertices)) {
+        bool success = false;
+        if (editor.kind() == grdecl_editor::MeshEditor::Kind::Print) {
+            const grdecl_print::TriangleMesh mesh{editor.print().triangles};
+            success = grdecl_print::write_ply(filePath.toStdString(), mesh, true);
+        } else {
+            auto vertices = visible_grid_vertices();
+            if (vertices.empty()) {
+                QMessageBox::warning(this, "Ошибка", "Нет данных для экспорта.");
+                return;
+            }
+            success = PlyExporter::export_to_ply(filePath.toStdString(), vertices, true);
+        }
+        if (success) {
             QMessageBox::information(this, "Успех", "Сохранено в PLY!");
         } else {
             QMessageBox::critical(this, "Ошибка", "Не удалось сохранить PLY.");
@@ -702,10 +886,13 @@ void MainWindow::export_vtk() {
     if (filePath.isEmpty()) return;
 
     try {
-        float zVal = zScaleSpin->value();
-        auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, current_actnum, current_fluids, zVal);
-        
-        if (VtkExporter::export_to_vtk(filePath.toStdString(), mesh.vertices)) {
+        auto vertices = visible_grid_vertices();
+        if (vertices.empty()) {
+            QMessageBox::warning(this, "Ошибка", "Нет данных для экспорта.");
+            return;
+        }
+
+        if (VtkExporter::export_to_vtk(filePath.toStdString(), vertices)) {
             QMessageBox::information(this, "Успех", "Сохранено в VTK!");
         } else {
             QMessageBox::critical(this, "Ошибка", "Не удалось сохранить VTK.");
@@ -721,10 +908,13 @@ void MainWindow::export_vtu() {
     if (filePath.isEmpty()) return;
 
     try {
-        float zVal = zScaleSpin->value();
-        auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, current_actnum, current_fluids, zVal);
-        
-        if (VtuExporter::export_to_vtu(filePath.toStdString(), mesh.vertices)) {
+        auto vertices = visible_grid_vertices();
+        if (vertices.empty()) {
+            QMessageBox::warning(this, "Ошибка", "Нет данных для экспорта.");
+            return;
+        }
+
+        if (VtuExporter::export_to_vtu(filePath.toStdString(), vertices)) {
             QMessageBox::information(this, "Успех", "Сохранено в VTU!");
         } else {
             QMessageBox::critical(this, "Ошибка", "Не удалось сохранить VTU.");

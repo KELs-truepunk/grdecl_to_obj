@@ -8,9 +8,17 @@
 #include <QLabel>
 #include <QComboBox>
 #include <QCheckBox>
+#include <QGroupBox>
+#include <QPushButton>
+#include <string>
 #include <vector>
 
 #include "editor/mesh_editor.hpp"
+
+namespace grdecl_print {
+struct PrintResult;
+struct PropertyCode;
+}
 
 // Главное окно: загрузка модели и параметров, настройка масштаба, просмотр и экспорт.
 class MainWindow : public QMainWindow {
@@ -22,8 +30,12 @@ public:
 
 private slots:
     // Действия, вызываемые кнопками интерфейса или изменением масштаба.
+    void open_import_dialog();
     void open_file_dialog();
     void open_print_dialog();
+    void build_print_model();
+    void refresh_print_codes();
+    void apply_import_mode();
     void refresh_3d_view();
     void open_parameters_dialog();
     void export_print_stl();
@@ -53,6 +65,10 @@ private:
     void render_print_state(const grdecl_editor::PrintState& state);
     void render_editor_state();
     void refresh_status_after_edit();
+    void apply_print_result(const grdecl_print::PrintResult& result, int code);
+    void fill_print_codes_ui(const std::vector<grdecl_print::PropertyCode>& codes);
+    // Вершины только видимых ячеек: экспорт должен учитывать правки редактора.
+    std::vector<float> visible_grid_vertices() const;
     bool has_fluids = false; // Показывает, загружены ли значения для раскраски ячеек.
     std::vector<int> current_dims; // Размеры сетки по осям X, Y и Z.
     std::vector<float> current_coords; // Координаты концов пилларов из COORD.
@@ -61,11 +77,32 @@ private:
     std::vector<float> current_fluids; // Значения свойства, используемые для раскраски.
     bool has_print_mesh = false; // Сейчас в сцене печатное тело, а не сетка ячеек.
     std::vector<double> print_vertices; // Треугольники печатного тела, 9 чисел на грань.
-    QComboBox* filterCombo;
+
+    // Подготовленный, но ещё не построенный импорт для печати.
+    std::string pending_deck;
+    std::string pending_property;
+    std::string pending_keyword = "FLUIDS";
+
+    QComboBox* importModeCombo;
+    QGroupBox* printOptionsBox;
+    QPushButton* btnLoadParams;
+    QPushButton* btnBuildPrint;
+    QComboBox* printKeywordCombo;
+    QComboBox* printCodeCombo;
     QDoubleSpinBox* printSizeSpin;
     QDoubleSpinBox* printPitchSpin;
+    QDoubleSpinBox* printLayerPitchSpin;
     QDoubleSpinBox* printVerticalSpin;
     QCheckBox* printLargestOnly;
+    bool layer_pitch_user_set = false;
+
+    QLabel* zScaleLabel;
+    QLabel* filterLabel;
+    QPushButton* btnExportStl;
+    QPushButton* btnExportPrintStl;
+    QPushButton* btnExportVtk;
+    QPushButton* btnExportVtu;
+    QComboBox* filterCombo;
     grdecl_editor::MeshEditor editor; // Редактируемое состояние текущей модели.
     QDoubleSpinBox* editShiftSpin;
     QDoubleSpinBox* editClipSpin;

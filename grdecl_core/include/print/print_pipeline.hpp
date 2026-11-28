@@ -18,6 +18,12 @@ struct PrintOptions {
     bool largest_body_only = false;
 };
 
+struct PropertyCode {
+    int code = 0;
+    size_t total_cells = 0;
+    size_t active_cells = 0;
+};
+
 struct PrintResult {
     bool ok = false;
     std::string error;
@@ -38,6 +44,14 @@ struct PrintResult {
 // Возвращает путь к файлу, в котором есть keyword, или пустую строку.
 std::string find_property_file(const std::string& deck_path,
                                const std::string& keyword);
+
+// Какие из поддерживаемых keyword реально есть в файле свойства.
+std::vector<std::string> find_property_keywords(const std::string& property_path);
+
+// Список кодов свойства с числом всего и активных ячеек (активность из ACTNUM deck).
+std::vector<PropertyCode> list_property_codes(const std::string& deck_path,
+                                              const std::string& property_path,
+                                              const std::string& keyword);
 
 PrintResult build_print_mesh(const std::string& deck_path,
                              const std::string& property_path,

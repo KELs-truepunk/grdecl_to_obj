@@ -8,7 +8,10 @@
 #include <string>
 #include <vector>
 
+#include "editor/mesh_editor.hpp"
+#include "obj_exporter/obj_exporter.hpp"
 #include "print/marching_tetrahedra.hpp"
+#include "print/mesh_exporters.hpp"
 #include "print/print_pipeline.hpp"
 #include "print/stl_writer.hpp"
 
@@ -23,6 +26,16 @@ void check(bool condition, const std::string& message) {
         std::cerr << "[FAIL] " << message << '\n';
         ++failures;
     }
+}
+
+size_t count_lines_with(const fs::path& path, const std::string& prefix) {
+    std::ifstream in(path);
+    std::string line;
+    size_t count = 0;
+    while (std::getline(in, line)) {
+        if (line.compare(0, prefix.size(), prefix) == 0) ++count;
+    }
+    return count;
 }
 
 void write_file(const fs::path& path, const std::string& content) {
@@ -91,6 +104,14 @@ void test_single_cell_deck() {
     check(grdecl_print::find_property_file(deck.string(), "FLUIDS") == property.string(),
           "deck: property auto-discovery in paramaters/");
 
+    const auto keywords = grdecl_print::find_property_keywords(property.string());
+    check(!keywords.empty() && keywords.front() == "SAT_ZONES",
+          "deck: available property keywords detected");
+    const auto codes = grdecl_print::list_property_codes(
+        deck.string(), property.string(), "SAT_ZONES");
+    check(codes.size() == 1 && codes[0].code == 5 && codes[0].active_cells == 1,
+          "deck: property codes with active cell counts");
+
     grdecl_print::PrintOptions options;
     options.pitch_mm = 2.0;
     options.vertical_scale = 0.2;
@@ -112,6 +133,14 @@ void test_single_cell_deck() {
     check(result.grid_x > 3 && result.grid_y > 3 && result.grid_z > 3,
           "deck: sampling grid dimensions");
 
+    // Отдельный шаг по Z должен уменьшать число слоёв сэмплирования.
+    auto coarse_layers = options;
+    coarse_layers.layer_pitch_mm = options.pitch_mm * 4.0;
+    const auto layered = grdecl_print::build_print_mesh(
+        deck.string(), property.string(), "FLUIDS", coarse_layers);
+    check(layered.ok && layered.grid_z < result.grid_z,
+          "deck: layer_pitch_mm changes Z resolution");
+
     const grdecl_print::TriangleMesh mesh{result.vertices};
     const auto validation = grdecl_print::validate_mesh(mesh);
     check(validation.watertight, "deck: watertight (" + validation.error + ")");
@@ -126,9 +155,67 @@ void test_single_cell_deck() {
               static_cast<uintmax_t>(84 + 50 * result.triangles),
           "deck: binary STL size");
 
+    const fs::path obj = dir / "body.obj";
+    const fs::path ply = dir / "body.ply";
+    check(grdecl_print::write_obj(obj.string(), mesh) &&
+              count_lines_with(obj, "f ") == result.triangles,
+          "deck: OBJ exported with all triangles");
+    check(grdecl_print::write_ply(ply.string(), mesh) &&
+              fs::exists(ply) && fs::file_size(ply) > 100,
+          "deck: binary PLY exported");
+
     std::cout << "[INFO] deck: " << result.triangles << " triangles, grid "
               << result.grid_x << "x" << result.grid_y << "x" << result.grid_z
               << ", volume=" << validation.volume << " mm3\n";
+
+    fs::remove_all(dir);
+}
+
+void test_packed_cell_export() {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path dir = fs::temp_directory_path() /
+                         ("grdecl_export_test_" + std::to_string(stamp));
+    fs::create_directories(dir);
+
+    grdecl_editor::GridState state;
+    state.dims = {2, 1, 1};
+    state.cell_indices = {0, 1};
+    state.active = {1, 1};
+    auto append_cube = [&](float x0, float z0) {
+        for (int corner = 0; corner < 8; ++corner) {
+            state.vertices.push_back(x0 + static_cast<float>(corner & 1));
+            state.vertices.push_back(static_cast<float>((corner >> 1) & 1));
+            state.vertices.push_back(z0 + static_cast<float>((corner >> 2) & 1) * 5.0f);
+        }
+    };
+    append_cube(0.0f, -5.0f);
+    append_cube(10.0f, 10.0f);
+    check(state.vertices.size() == 48, "packed: two 8-corner cells");
+
+    const fs::path all_obj = dir / "all.obj";
+    const fs::path visible_obj = dir / "visible.obj";
+    check(ObjExporter::export_cells(all_obj.string(), state.vertices, false),
+          "packed: full export written");
+    const size_t all_faces = count_lines_with(all_obj, "f ");
+    check(all_faces > 0, "packed: full export has faces");
+
+    // Аналог GUI: экспортируем только ячейки, оставшиеся после правки редактором.
+    grdecl_editor::MeshEditor editor;
+    editor.set_grid(state);
+    check(editor.clip({0.0, 0.0, 1.0, 1.0}), "packed: clip applied");
+    std::vector<float> visible;
+    for (size_t block = 0; block < state.vertices.size() / 24; ++block) {
+        const size_t cell = state.cell_indices[block];
+        if (editor.grid().active[cell] == 0) continue;
+        visible.insert(visible.end(),
+                       state.vertices.begin() + static_cast<ptrdiff_t>(block * 24),
+                       state.vertices.begin() + static_cast<ptrdiff_t>((block + 1) * 24));
+    }
+    check(visible.size() == 24, "packed: one cell remains after clip");
+    check(ObjExporter::export_cells(visible_obj.string(), visible, false),
+          "packed: visible export written");
+    check(count_lines_with(visible_obj, "f ") < all_faces,
+          "packed: clipped export contains fewer faces");
 
     fs::remove_all(dir);
 }
@@ -138,6 +225,7 @@ void test_single_cell_deck() {
 int main() {
     test_marching_tetrahedra_box();
     test_single_cell_deck();
+    test_packed_cell_export();
 
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";

@@ -10,6 +10,7 @@ add_library(grdecl_core_objects OBJECT
     src/vtu_exporter/vtu_exporter.cpp
     src/print/marching_tetrahedra.cpp
     src/print/stl_writer.cpp
+    src/print/mesh_exporters.cpp
     src/print/print_pipeline.cpp
     src/editor/mesh_editor.cpp
 )

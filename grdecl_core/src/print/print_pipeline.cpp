@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <queue>
 #include <string>
 #include <vector>
@@ -302,6 +303,48 @@ std::string find_property_file(const std::string& deck_path,
         }
     }
     return {};
+}
+
+std::vector<std::string> find_property_keywords(const std::string& property_path) {
+    Parser parser(property_path);
+    if (!parser.load()) return {};
+    std::vector<std::string> found;
+    for (const char* keyword : kPropertyKeywords) {
+        if (parser.has_keyword(keyword)) found.emplace_back(keyword);
+    }
+    return found;
+}
+
+std::vector<PropertyCode> list_property_codes(const std::string& deck_path,
+                                              const std::string& property_path,
+                                              const std::string& keyword) {
+    Parser deck(deck_path);
+    if (!deck.load()) return {};
+    const auto dims = deck.get_specgrid();
+    if (dims.size() != 3) return {};
+    auto actnum = deck.parse_keyword("ACTNUM");
+
+    Parser property(property_path);
+    if (!property.load()) return {};
+    auto categories = property.parse_keyword(keyword);
+    if (categories.empty()) return {};
+
+    const size_t total = static_cast<size_t>(dims[0]) *
+                         static_cast<size_t>(dims[1]) *
+                         static_cast<size_t>(dims[2]);
+    std::map<int, PropertyCode> by_code;
+    for (size_t i = 0; i < std::min(total, categories.size()); ++i) {
+        const int code = static_cast<int>(categories[i]);
+        PropertyCode& item = by_code[code];
+        item.code = code;
+        ++item.total_cells;
+        if (i < actnum.size() && actnum[i] >= 0.5f) ++item.active_cells;
+    }
+
+    std::vector<PropertyCode> result;
+    result.reserve(by_code.size());
+    for (const auto& entry : by_code) result.push_back(entry.second);
+    return result;
 }
 
 PrintResult build_print_mesh(const std::string& deck_path,
