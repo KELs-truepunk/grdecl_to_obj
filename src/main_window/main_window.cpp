@@ -7,6 +7,7 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QGroupBox>
+#include <algorithm>
 #include <iostream>
 
 #include "parser/parser.hpp"
@@ -308,12 +309,31 @@ void MainWindow::open_print_dialog() {
     render_print_state(editor.print());
     editStatusLabel->setText(QString("Редактор: печать, %1 треугольников")
                                  .arg(result.triangles));
-    statusLabel->setText(QString("Печатное тело\nКод FLUIDS: %1\nКлеток: %2\n"
-                                 "Треугольников: %3\nСетка: %4x%5x%6")
-        .arg(code)
-        .arg(result.selected_cells)
-        .arg(result.triangles)
-        .arg(result.grid_x).arg(result.grid_y).arg(result.grid_z));
+
+    const grdecl_print::TriangleMesh built{result.vertices};
+    const auto validation = grdecl_print::validate_mesh(built);
+    double min_x = 0.0, min_y = 0.0, min_z = 0.0;
+    double max_x = 0.0, max_y = 0.0, max_z = 0.0;
+    for (size_t i = 0; i + 2 < result.vertices.size(); i += 3) {
+        min_x = std::min(min_x, result.vertices[i]);
+        min_y = std::min(min_y, result.vertices[i + 1]);
+        min_z = std::min(min_z, result.vertices[i + 2]);
+        max_x = std::max(max_x, result.vertices[i]);
+        max_y = std::max(max_y, result.vertices[i + 1]);
+        max_z = std::max(max_z, result.vertices[i + 2]);
+    }
+    statusLabel->setText(
+        QString("Печатное тело\nКод FLUIDS: %1\nКлеток: %2\nТреугольников: %3\n"
+                "Тела: %4\nГабариты: %5 x %6 x %7 мм\nОбъём: %8 мм³\nWatertight: %9")
+            .arg(code)
+            .arg(result.selected_cells)
+            .arg(result.triangles)
+            .arg(result.bodies)
+            .arg(max_x - min_x, 0, 'f', 1)
+            .arg(max_y - min_y, 0, 'f', 1)
+            .arg(max_z - min_z, 0, 'f', 1)
+            .arg(grdecl_print::signed_volume(built), 0, 'f', 1)
+            .arg(validation.watertight ? "да" : "нет"));
 
     QMessageBox::information(this, "Печатная модель",
         QString("Готово: %1 треугольников.\nСохраните STL кнопкой «Сохранить STL (печать)». ")
