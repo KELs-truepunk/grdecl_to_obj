@@ -40,9 +40,27 @@ size_t zcorn_index(int i, int j, int k, int dx, int dy, int dz,
            static_cast<size_t>(2 * i + dx);
 }
 
-bool has_keyword(const fs::path& path, const std::string& keyword) {
+// Petrel экспортирует это свойство и как FLUIDS, и как SAT_ZONES/SATNUM.
+const char* const kPropertyKeywords[] = {"FLUIDS", "SAT_ZONES", "SATNUM", "PORO"};
+
+std::string find_keyword(const fs::path& path, const std::string& preferred) {
     Parser parser(path.string());
-    return parser.load() && !parser.parse_keyword(keyword).empty();
+    if (!parser.load()) return {};
+    std::vector<std::string> candidates{preferred};
+    for (const char* keyword : kPropertyKeywords) {
+        if (std::string(keyword) != preferred) candidates.emplace_back(keyword);
+    }
+    for (const std::string& keyword : candidates) {
+        if (parser.has_keyword(keyword)) return keyword;
+    }
+    return {};
+}
+
+std::string lower_copy(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return value;
 }
 
 bool build_cells(const std::vector<int>& dims,
@@ -250,26 +268,37 @@ size_t count_components(const std::vector<uint8_t>& occupancy) {
 std::string find_property_file(const std::string& deck_path,
                                const std::string& keyword) {
     const fs::path parent = fs::path(deck_path).parent_path();
+    std::vector<fs::path> dirs;
     for (const char* folder : {"paramaters", "parameters"}) {
         const fs::path dir = parent / folder;
-        if (!fs::is_directory(dir)) continue;
+        if (fs::is_directory(dir)) dirs.push_back(dir);
+    }
+    // Petrel экспортирует папку и как Paramaters, и как parameters.
+    if (fs::is_directory(parent)) {
+        for (const auto& entry : fs::directory_iterator(parent)) {
+            if (!entry.is_directory()) continue;
+            const std::string name = lower_copy(entry.path().filename().string());
+            if (name != "paramaters" && name != "parameters") continue;
+            if (std::find(dirs.begin(), dirs.end(), entry.path()) == dirs.end()) {
+                dirs.push_back(entry.path());
+            }
+        }
+    }
 
+    for (const fs::path& dir : dirs) {
         for (const char* name : {"sat_zones.GRDECL", "sat_zones.grdecl"}) {
             const fs::path preferred = dir / name;
-            if (fs::exists(preferred) && has_keyword(preferred, keyword)) {
+            if (fs::exists(preferred) && !find_keyword(preferred, keyword).empty()) {
                 return preferred.string();
             }
         }
 
         for (const auto& entry : fs::directory_iterator(dir)) {
             if (!entry.is_regular_file()) continue;
-            std::string extension = entry.path().extension().string();
-            std::transform(extension.begin(), extension.end(),
-                           extension.begin(), [](unsigned char c) {
-                               return static_cast<char>(std::tolower(c));
-                           });
-            if (extension != ".grdecl") continue;
-            if (has_keyword(entry.path(), keyword)) return entry.path().string();
+            if (lower_copy(entry.path().extension().string()) != ".grdecl") continue;
+            if (!find_keyword(entry.path(), keyword).empty()) {
+                return entry.path().string();
+            }
         }
     }
     return {};
@@ -301,9 +330,9 @@ PrintResult build_print_mesh(const std::string& deck_path,
         return result;
     }
 
-    const auto coords = deck.parse_keyword("COORD");
-    const auto zcorn = deck.parse_keyword("ZCORN");
-    const auto actnum = deck.parse_keyword("ACTNUM");
+    auto coords = deck.parse_keyword("COORD");
+    auto zcorn = deck.parse_keyword("ZCORN");
+    auto actnum = deck.parse_keyword("ACTNUM");
     if (actnum.empty()) {
         result.error = "ACTNUM is missing in " + deck_path;
         return result;
@@ -314,11 +343,25 @@ PrintResult build_print_mesh(const std::string& deck_path,
         result.error = "cannot load " + property_path;
         return result;
     }
-    const auto categories = property.parse_keyword(keyword);
+    std::string used_keyword = keyword;
+    auto categories = property.parse_keyword(used_keyword);
+    if (categories.empty()) {
+        // Mel экспортирует свойство как SAT_ZONES, jurasic/ach — как FLUIDS.
+        for (const char* alternative : kPropertyKeywords) {
+            if (lower_copy(alternative) == lower_copy(used_keyword)) continue;
+            if (!property.has_keyword(alternative)) continue;
+            auto candidate = property.parse_keyword(alternative);
+            if (candidate.empty()) continue;
+            used_keyword = alternative;
+            categories = std::move(candidate);
+            break;
+        }
+    }
     if (categories.empty()) {
         result.error = keyword + " is missing in " + property_path;
         return result;
     }
+    result.property_keyword = used_keyword;
 
     std::vector<Cell> cells;
     if (!build_cells(dims, coords, zcorn, actnum, categories,
@@ -327,6 +370,12 @@ PrintResult build_print_mesh(const std::string& deck_path,
         return result;
     }
     result.selected_cells = cells.size();
+    // На больших decks ZCORN/ACTNUM/property занимают гигабайты. После
+    // выбора ячеек они больше не нужны — освобождаем до растеризации.
+    std::vector<float>().swap(coords);
+    std::vector<float>().swap(zcorn);
+    std::vector<float>().swap(actnum);
+    std::vector<float>().swap(categories);
     if (cells.empty()) {
         result.error = "no active cells with code " + std::to_string(options.code);
         return result;
@@ -386,7 +435,7 @@ PrintResult build_print_mesh(const std::string& deck_path,
 
     std::vector<uint8_t> occupancy(gx * gy * gz, 0);
     rasterize(cells, occupancy, gx, gy, gz);
-    cells.clear();
+    std::vector<Cell>().swap(cells);
 
     result.sampled_voxels = count_components(occupancy);
     if (result.sampled_voxels == 0) {

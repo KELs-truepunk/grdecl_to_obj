@@ -21,6 +21,8 @@ struct PrintOptions {
 struct PrintResult {
     bool ok = false;
     std::string error;
+    // Фактически использованное свойство (FLUIDS, SAT_ZONES и т.д.).
+    std::string property_keyword;
     size_t selected_cells = 0;
     size_t grid_x = 0;
     size_t grid_y = 0;

@@ -112,6 +112,35 @@ void test_synthetic_deck() {
     fs::remove_all(dir);
 }
 
+void test_streaming_large_rle() {
+    const fs::path dir = make_temp_dir();
+    const fs::path deck = dir / "large_rle.GRDECL";
+    write_file(deck,
+               "SPECGRID 2 2 1 /\n"
+               "BIG 1000000*3.5 2* /\n");
+
+    Parser parser(deck.string());
+    check(parser.load(), "streaming: load");
+    check(parser.has_keyword("BIG"), "streaming: has_keyword");
+    check(!parser.has_keyword("MISSING"), "streaming: missing has_keyword");
+
+    const auto values = parser.parse_keyword("BIG");
+    check(values.size() == 1000002, "streaming: 1M RLE values expanded");
+    if (values.size() == 1000002) {
+        check(values.front() == 3.5f, "streaming: RLE first value");
+        check(values[500000] == 3.5f, "streaming: RLE middle value");
+        check(values[1000000] == 3.5f, "streaming: n* repeats previous value");
+        check(values.back() == 3.5f, "streaming: RLE last value");
+    }
+
+    // Повторный разбор после load() должен давать тот же результат:
+    // исходники читаются заново, а не из однажды собранной строки.
+    const auto again = parser.parse_keyword("BIG");
+    check(again.size() == values.size(), "streaming: repeated parse size");
+
+    fs::remove_all(dir);
+}
+
 void test_ach_actnum() {
     const fs::path deck =
         fs::path(GRDECL_SOURCE_DIR) / "ach" / "ach.GRDECL";
@@ -193,6 +222,7 @@ void test_locale_independent_numbers() {
 
 int main() {
     test_synthetic_deck();
+    test_streaming_large_rle();
     test_ach_actnum();
     test_locale_independent_numbers();
 

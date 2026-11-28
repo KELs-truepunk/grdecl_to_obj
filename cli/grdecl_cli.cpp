@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -10,8 +11,8 @@
 
 namespace {
 
-void print_keyword(const Parser& parser, const std::string& keyword) {
-    const auto values = parser.parse_keyword(keyword);
+void print_keyword_values(const std::string& keyword,
+                          const std::vector<float>& values) {
     std::cout << keyword << ": " << values.size() << " values";
     if (!values.empty()) {
         const auto minmax = std::minmax_element(values.begin(), values.end());
@@ -49,46 +50,75 @@ void print_bounds(const std::vector<float>& vertices) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: grdecl_cli <deck.grdecl> [keyword]...\n";
-        return 2;
-    }
+    try {
+        if (argc < 2) {
+            std::cerr << "Usage: grdecl_cli <deck.grdecl> [--no-mesh] [keyword]...\n";
+            return 2;
+        }
 
-    const std::string deck_path = argv[1];
-    Parser parser(deck_path);
-    if (!parser.load()) {
-        std::cerr << "Failed to load " << deck_path << '\n';
+        bool no_mesh = false;
+        int first_keyword = 2;
+        if (argc > 2 && std::string(argv[2]) == "--no-mesh") {
+            no_mesh = true;
+            first_keyword = 3;
+        }
+
+        const std::string deck_path = argv[1];
+        Parser parser(deck_path);
+        if (!parser.load()) {
+            std::cerr << "Failed to load " << deck_path << '\n';
+            return 1;
+        }
+
+        const auto dims = parser.get_specgrid();
+        if (dims.size() != 3) {
+            std::cerr << "SPECGRID is missing in " << deck_path << '\n';
+            return 1;
+        }
+        std::cout << "SPECGRID: " << dims[0] << " x " << dims[1] << " x " << dims[2]
+                  << '\n';
+
+        // Разбираем каждый keyword один раз: на больших decks повторный
+        // parse_keyword("ZCORN") удваивает пиковую память.
+        const auto coords = parser.parse_keyword("COORD");
+        const auto zcorn = parser.parse_keyword("ZCORN");
+        const auto actnum = parser.parse_keyword("ACTNUM");
+        print_keyword_values("COORD", coords);
+        print_keyword_values("ZCORN", zcorn);
+        print_keyword_values("ACTNUM", actnum);
+        if (!actnum.empty()) {
+            const size_t active = static_cast<size_t>(std::count_if(
+                actnum.begin(), actnum.end(),
+                [](float value) { return value >= 0.5f; }));
+            std::cout << "active cells: " << active << '\n';
+        }
+
+        for (int i = first_keyword; i < argc; ++i) {
+            const std::string keyword = argv[i];
+            if (keyword == "COORD") {
+                print_keyword_values(keyword, coords);
+            } else if (keyword == "ZCORN") {
+                print_keyword_values(keyword, zcorn);
+            } else if (keyword == "ACTNUM") {
+                print_keyword_values(keyword, actnum);
+            } else {
+                print_keyword_values(keyword, parser.parse_keyword(keyword));
+            }
+        }
+
+        if (no_mesh) return 0;
+        if (coords.empty() || zcorn.empty()) {
+            std::cerr << "COORD or ZCORN is missing\n";
+            return 1;
+        }
+
+        const auto mesh = GridBuilder::build_mesh_grid(dims, coords, zcorn, actnum);
+        std::cout << "mesh: " << mesh.vertices.size() / 24 << " cells, "
+                  << mesh.vertices.size() / 3 << " vertices\n";
+        print_bounds(mesh.vertices);
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << '\n';
         return 1;
     }
-
-    const auto dims = parser.get_specgrid();
-    if (dims.size() != 3) {
-        std::cerr << "SPECGRID is missing in " << deck_path << '\n';
-        return 1;
-    }
-    std::cout << "SPECGRID: " << dims[0] << " x " << dims[1] << " x " << dims[2]
-              << '\n';
-
-    for (int i = 2; i < argc; ++i) {
-        print_keyword(parser, argv[i]);
-    }
-
-    const auto coords = parser.parse_keyword("COORD");
-    const auto zcorn = parser.parse_keyword("ZCORN");
-    const auto actnum = parser.parse_keyword("ACTNUM");
-
-    print_keyword(parser, "COORD");
-    print_keyword(parser, "ZCORN");
-    print_keyword(parser, "ACTNUM");
-
-    if (coords.empty() || zcorn.empty()) {
-        std::cerr << "COORD or ZCORN is missing\n";
-        return 1;
-    }
-
-    const auto mesh = GridBuilder::build_mesh_grid(dims, coords, zcorn, actnum);
-    std::cout << "mesh: " << mesh.vertices.size() / 24 << " cells, "
-              << mesh.vertices.size() / 3 << " vertices\n";
-    print_bounds(mesh.vertices);
-    return 0;
 }

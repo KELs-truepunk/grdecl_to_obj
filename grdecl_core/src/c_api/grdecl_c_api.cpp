@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <exception>
 #include <new>
 #include <string>
 #include <vector>
@@ -42,15 +43,21 @@ int grdecl_find_property_file(const char* deck_path, const char* keyword,
         set_error("invalid argument");
         return 0;
     }
-    const std::string found = grdecl_print::find_property_file(deck_path, keyword);
-    if (found.empty()) {
-        set_error(std::string("property '") + keyword + "' not found near deck");
+    try {
+        const std::string found =
+            grdecl_print::find_property_file(deck_path, keyword);
+        if (found.empty()) {
+            set_error(std::string("property '") + keyword + "' not found near deck");
+            return 0;
+        }
+        const size_t limit = static_cast<size_t>(output_size);
+        std::strncpy(output, found.c_str(), limit - 1);
+        output[limit - 1] = '\0';
+        return 1;
+    } catch (const std::exception& e) {
+        set_error(e.what());
         return 0;
     }
-    const size_t limit = static_cast<size_t>(output_size);
-    std::strncpy(output, found.c_str(), limit - 1);
-    output[limit - 1] = '\0';
-    return 1;
 }
 
 int grdecl_build_print_mesh(const char* deck_path, const char* property_path,
@@ -66,8 +73,14 @@ int grdecl_build_print_mesh(const char* deck_path, const char* property_path,
     mesh->vertices = nullptr;
     mesh->triangle_count = 0;
 
-    const auto result = grdecl_print::build_print_mesh(
-        deck_path, property_path, keyword, to_options(options));
+    grdecl_print::PrintResult result;
+    try {
+        result = grdecl_print::build_print_mesh(
+            deck_path, property_path, keyword, to_options(options));
+    } catch (const std::exception& e) {
+        set_error(e.what());
+        return 0;
+    }
     if (!result.ok) {
         set_error(result.error);
         return 0;

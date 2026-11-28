@@ -8,6 +8,7 @@
 #include <QMessageBox>
 #include <QGroupBox>
 #include <algorithm>
+#include <exception>
 #include <iostream>
 
 #include "parser/parser.hpp"
@@ -292,7 +293,14 @@ void MainWindow::open_print_dialog() {
     if (deck_path.isEmpty()) return;
 
     const std::string deck = deck_path.toStdString();
-    std::string property = grdecl_print::find_property_file(deck, "FLUIDS");
+    std::string property;
+    try {
+        property = grdecl_print::find_property_file(deck, "FLUIDS");
+    } catch (const std::exception& e) {
+        QMessageBox::critical(this, "Печатная модель",
+                              QString("Ошибка поиска свойства: %1").arg(e.what()));
+        return;
+    }
     if (property.empty()) {
         const QString manual = QFileDialog::getOpenFileName(
             this, "Выберите файл со свойством FLUIDS", "",
@@ -313,9 +321,17 @@ void MainWindow::open_print_dialog() {
     options.vertical_scale = printVerticalSpin->value();
     options.largest_body_only = printLargestOnly->isChecked();
 
+    grdecl_print::PrintResult result;
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto result = grdecl_print::build_print_mesh(
-        deck, property, "FLUIDS", options);
+    try {
+        result = grdecl_print::build_print_mesh(
+            deck, property, "FLUIDS", options);
+    } catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::critical(this, "Печатная модель",
+                              QString("Ошибка построения: %1").arg(e.what()));
+        return;
+    }
     QApplication::restoreOverrideCursor();
 
     if (!result.ok) {
@@ -344,8 +360,9 @@ void MainWindow::open_print_dialog() {
         max_z = std::max(max_z, result.vertices[i + 2]);
     }
     statusLabel->setText(
-        QString("Печатное тело\nКод FLUIDS: %1\nКлеток: %2\nТреугольников: %3\n"
-                "Тела: %4\nГабариты: %5 x %6 x %7 мм\nОбъём: %8 мм³\nWatertight: %9")
+        QString("Печатное тело\nСвойство: %1 (код: %2)\nКлеток: %3\nТреугольников: %4\n"
+                "Тела: %5\nГабариты: %6 x %7 x %8 мм\nОбъём: %9 мм³\nWatertight: %10")
+            .arg(QString::fromStdString(result.property_keyword))
             .arg(code)
             .arg(result.selected_cells)
             .arg(result.triangles)

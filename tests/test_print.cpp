@@ -84,7 +84,9 @@ void test_single_cell_deck() {
     const fs::path props_dir = dir / "paramaters";
     fs::create_directories(props_dir);
     const fs::path property = props_dir / "sat_zones.GRDECL";
-    write_file(property, "FLUIDS 5 /\n");
+    // Mel экспортирует свойство как SAT_ZONES — проверяем авто-подстановку,
+    // хотя GUI/API по-прежнему запрашивает FLUIDS.
+    write_file(property, "SAT_ZONES 5 /\n");
 
     check(grdecl_print::find_property_file(deck.string(), "FLUIDS") == property.string(),
           "deck: property auto-discovery in paramaters/");
@@ -102,6 +104,8 @@ void test_single_cell_deck() {
         return;
     }
 
+    check(result.property_keyword == "SAT_ZONES",
+          "deck: FLUIDS request resolved to SAT_ZONES");
     check(result.selected_cells == 1, "deck: selected cell count");
     check(result.triangles > 0, "deck: triangles generated");
     check(result.bodies == 1, "deck: one connected body");
