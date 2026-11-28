@@ -2,7 +2,9 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QApplication>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <iostream>
 
@@ -14,6 +16,9 @@
 #include "ply_exporter/ply_exporter.hpp"
 #include "vtk_exporter/vtk_exporter.hpp"
 #include "vtu_exporter/vtu_exporter.hpp"
+#include "print/print_pipeline.hpp"
+#include "print/marching_tetrahedra.hpp"
+#include "print/stl_writer.hpp"
 
 // Компоненты VTK отвечают за построение и отображение трёхмерной сетки.
 #include <vtkProperty.h>
@@ -29,6 +34,8 @@
 #include <vtkFloatArray.h>               
 #include <vtkColorTransferFunction.h>    
 #include <vtkCellData.h>
+#include <vtkPolyData.h>
+#include <vtkTriangle.h>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("GRDECL Viewer");
@@ -53,6 +60,36 @@ void MainWindow::setup_ui() {
     QPushButton* btnLoadParams = new QPushButton("Загрузить параметры (FLUIDS)", sidebar);
     connect(btnLoadParams, &QPushButton::clicked, this, &MainWindow::open_parameters_dialog);
     sidebarLayout->addWidget(btnLoadParams);
+
+    QPushButton* btnLoadPrint = new QPushButton("Импорт .GRDECL (для 3D-печати)", sidebar);
+    connect(btnLoadPrint, &QPushButton::clicked, this, &MainWindow::open_print_dialog);
+    sidebarLayout->addWidget(btnLoadPrint);
+
+    sidebarLayout->addWidget(new QLabel("Печать: размер, мм", sidebar));
+    printSizeSpin = new QDoubleSpinBox(sidebar);
+    printSizeSpin->setRange(10.0, 500.0);
+    printSizeSpin->setValue(140.0);
+    printSizeSpin->setSuffix(" мм");
+    sidebarLayout->addWidget(printSizeSpin);
+
+    sidebarLayout->addWidget(new QLabel("Печать: шаг, мм", sidebar));
+    printPitchSpin = new QDoubleSpinBox(sidebar);
+    printPitchSpin->setRange(0.1, 10.0);
+    printPitchSpin->setSingleStep(0.05);
+    printPitchSpin->setDecimals(2);
+    printPitchSpin->setValue(0.25);
+    sidebarLayout->addWidget(printPitchSpin);
+
+    sidebarLayout->addWidget(new QLabel("Печать: вертикаль", sidebar));
+    printVerticalSpin = new QDoubleSpinBox(sidebar);
+    printVerticalSpin->setRange(0.01, 20.0);
+    printVerticalSpin->setSingleStep(0.1);
+    printVerticalSpin->setValue(1.0);
+    sidebarLayout->addWidget(printVerticalSpin);
+
+    printLargestOnly = new QCheckBox("Только самое большое тело", sidebar);
+    printLargestOnly->setChecked(true);
+    sidebarLayout->addWidget(printLargestOnly);
 
     sidebarLayout->addWidget(new QLabel("Z-Scale:", sidebar));
     zScaleSpin = new QDoubleSpinBox(sidebar);
@@ -88,6 +125,10 @@ void MainWindow::setup_ui() {
     QPushButton* btnExportVtu = new QPushButton("Экспорт в .VTU", sidebar);
     connect(btnExportVtu, &QPushButton::clicked, this, &MainWindow::export_vtu);
     sidebarLayout->addWidget(btnExportVtu);
+
+    QPushButton* btnExportPrint = new QPushButton("Сохранить STL (печать)", sidebar);
+    connect(btnExportPrint, &QPushButton::clicked, this, &MainWindow::export_print_stl);
+    sidebarLayout->addWidget(btnExportPrint);
 
     statusLabel = new QLabel("Модель не загружена", sidebar);
     statusLabel->setWordWrap(true);
@@ -141,6 +182,8 @@ void MainWindow::open_file_dialog() {
             return;
         }
 
+        has_print_mesh = false;
+        print_vertices.clear();
         current_coords = parser.parse_keyword("COORD");
         current_zcorn = parser.parse_keyword("ZCORN");
         current_actnum = parser.parse_keyword("ACTNUM");
@@ -152,7 +195,117 @@ void MainWindow::open_file_dialog() {
     }
 }
 
+void MainWindow::open_print_dialog() {
+    const QString deck_path = QFileDialog::getOpenFileName(
+        this, "Импорт GRDECL для 3D-печати", "",
+        "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
+    if (deck_path.isEmpty()) return;
+
+    const std::string deck = deck_path.toStdString();
+    std::string property = grdecl_print::find_property_file(deck, "FLUIDS");
+    if (property.empty()) {
+        const QString manual = QFileDialog::getOpenFileName(
+            this, "Выберите файл со свойством FLUIDS", "",
+            "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
+        if (manual.isEmpty()) return;
+        property = manual.toStdString();
+    }
+
+    bool accepted = false;
+    const int code = QInputDialog::getInt(
+        this, "Код коллектора", "Код FLUIDS для печати:", 5, 0, 100, 1, &accepted);
+    if (!accepted) return;
+
+    grdecl_print::PrintOptions options;
+    options.code = code;
+    options.size_mm = printSizeSpin->value();
+    options.pitch_mm = printPitchSpin->value();
+    options.vertical_scale = printVerticalSpin->value();
+    options.largest_body_only = printLargestOnly->isChecked();
+
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto result = grdecl_print::build_print_mesh(
+        deck, property, "FLUIDS", options);
+    QApplication::restoreOverrideCursor();
+
+    if (!result.ok) {
+        QMessageBox::warning(this, "Печатная модель",
+                             QString::fromStdString(result.error));
+        return;
+    }
+
+    // Поверхность состоит только из треугольников, поэтому VTK получает
+    // готовый vtkPolyData, а не сетку гексаэдров.
+    vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
+    vtkSmartPointer<vtkCellArray> triangles = vtkSmartPointer<vtkCellArray>::New();
+    for (size_t i = 0; i + 8 < result.vertices.size(); i += 9) {
+        const vtkIdType ids[3] = {
+            points->InsertNextPoint(result.vertices[i + 0],
+                                    result.vertices[i + 1],
+                                    result.vertices[i + 2]),
+            points->InsertNextPoint(result.vertices[i + 3],
+                                    result.vertices[i + 4],
+                                    result.vertices[i + 5]),
+            points->InsertNextPoint(result.vertices[i + 6],
+                                    result.vertices[i + 7],
+                                    result.vertices[i + 8])
+        };
+        triangles->InsertNextCell(3, ids);
+    }
+
+    vtkSmartPointer<vtkPolyData> surface = vtkSmartPointer<vtkPolyData>::New();
+    surface->SetPoints(points);
+    surface->SetPolys(triangles);
+
+    vtkSmartPointer<vtkPolyDataMapper> mapper =
+        vtkSmartPointer<vtkPolyDataMapper>::New();
+    mapper->SetInputData(surface);
+    vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
+    actor->SetMapper(mapper);
+    actor->GetProperty()->SetColor(0.95, 0.65, 0.2);
+
+    renderer->RemoveAllViewProps();
+    renderer->AddActor(actor);
+    renderer->ResetCamera();
+    vtkWidget->renderWindow()->Render();
+
+    has_print_mesh = true;
+    print_vertices = result.vertices;
+    statusLabel->setText(QString("Печатное тело\nКод FLUIDS: %1\nКлеток: %2\n"
+                                 "Треугольников: %3\nСетка: %4x%5x%6")
+        .arg(code)
+        .arg(result.selected_cells)
+        .arg(result.triangles)
+        .arg(result.grid_x).arg(result.grid_y).arg(result.grid_z));
+
+    QMessageBox::information(this, "Печатная модель",
+        QString("Готово: %1 треугольников.\nСохраните STL кнопкой «Сохранить STL (печать)». ")
+            .arg(result.triangles));
+}
+
+void MainWindow::export_print_stl() {
+    if (!has_print_mesh || print_vertices.empty()) {
+        QMessageBox::warning(this, "Предупреждение",
+                             "Сначала импортируйте GRDECL для 3D-печати.");
+        return;
+    }
+
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Сохранить печатное тело в STL", "", "STL (*.stl);;All Files (*)");
+    if (path.isEmpty()) return;
+
+    const grdecl_print::TriangleMesh mesh{print_vertices};
+    if (grdecl_print::write_binary_stl(path.toStdString(), mesh)) {
+        QMessageBox::information(this, "Успех", "STL для печати сохранён.");
+    } else {
+        QMessageBox::critical(this, "Ошибка", "Не удалось записать STL.");
+    }
+}
+
 void MainWindow::refresh_3d_view() {
+    // Печатное тело показывается как треугольная поверхность, его нельзя перерисовать
+    // как обычную сетку при изменении Z-Scale или фильтра.
+    if (has_print_mesh) return;
     if (current_dims.empty()) return;
 
     float zVal = zScaleSpin->value();

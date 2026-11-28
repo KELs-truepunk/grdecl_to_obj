@@ -71,6 +71,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
 
     add_executable(test_print_ach tests/test_print_ach.cpp)
     target_link_libraries(test_print_ach PRIVATE grdecl_core)
+    target_compile_definitions(test_print_ach PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     set_target_properties(test_print_ach PROPERTIES AUTOMOC OFF)
     add_test(NAME print_ach COMMAND test_print_ach)
 endif()
