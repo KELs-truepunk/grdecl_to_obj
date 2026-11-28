@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "core/progress.hpp"
+
 namespace grdecl_print {
 
 struct PrintOptions {
@@ -16,6 +18,8 @@ struct PrintOptions {
     double layer_pitch_mm = 0.0; // 0 — использовать pitch_mm.
     // Оставить только самое большое связное тело.
     bool largest_body_only = false;
+    // Необязательный прогресс/отмена; вызывается из рабочего потока.
+    grdecl_core::ProgressCallback progress;
 };
 
 struct PropertyCode {
@@ -49,9 +53,11 @@ std::string find_property_file(const std::string& deck_path,
 std::vector<std::string> find_property_keywords(const std::string& property_path);
 
 // Список кодов свойства с числом всего и активных ячеек (активность из ACTNUM deck).
-std::vector<PropertyCode> list_property_codes(const std::string& deck_path,
-                                              const std::string& property_path,
-                                              const std::string& keyword);
+std::vector<PropertyCode> list_property_codes(
+    const std::string& deck_path,
+    const std::string& property_path,
+    const std::string& keyword,
+    const grdecl_core::ProgressCallback& progress = {});
 
 PrintResult build_print_mesh(const std::string& deck_path,
                              const std::string& property_path,

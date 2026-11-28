@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -22,7 +23,10 @@ namespace GrdeclPlugin
         private readonly TextBox logBox = new TextBox();
         private readonly Button buildButton = new Button();
         private readonly Button saveButton = new Button();
+        private readonly Button cancelButton = new Button();
+        private readonly ProgressBar progressBar = new ProgressBar();
         private readonly MeshPreview preview = new MeshPreview();
+        private CancellationTokenSource cancellation;
         private double[] mesh;
 
         public GrdeclPanel()
@@ -96,7 +100,21 @@ namespace GrdeclPlugin
             saveButton.Click += SaveStlClick;
             left.Controls.Add(saveButton);
 
-            logBox.Location = new Point(10, 266);
+            progressBar.Location = new Point(10, 262);
+            progressBar.Size = new Size(240, 16);
+            progressBar.Minimum = 0;
+            progressBar.Maximum = 100;
+            progressBar.Value = 0;
+            left.Controls.Add(progressBar);
+
+            cancelButton.Text = "Отмена";
+            cancelButton.Location = new Point(260, 260);
+            cancelButton.Size = new Size(70, 20);
+            cancelButton.Enabled = false;
+            cancelButton.Click += CancelClick;
+            left.Controls.Add(cancelButton);
+
+            logBox.Location = new Point(10, 290);
             logBox.Size = new Size(330, 150);
             logBox.Multiline = true;
             logBox.ReadOnly = true;
@@ -128,6 +146,15 @@ namespace GrdeclPlugin
         private void Log(string message)
         {
             logBox.AppendText(message + Environment.NewLine);
+        }
+
+        // Фоновая задача может завершиться после закрытия панели.
+        private void PostToUi(Action action)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(action); }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
         }
 
         private void PickDeck(object sender, EventArgs e)
@@ -169,10 +196,32 @@ namespace GrdeclPlugin
                 size_mm = (double)sizeSpin.Value,
                 pitch_mm = (double)pitchSpin.Value,
                 vertical_scale = (double)verticalSpin.Value,
-                largest_body_only = largestCheck.Checked ? 1 : 0
+                largest_body_only = largestCheck.Checked ? 1 : 0,
+                layer_pitch_mm = 0.0,
+                progress = IntPtr.Zero,
+                user_data = IntPtr.Zero
+            };
+
+            cancellation?.Dispose();
+            cancellation = new CancellationTokenSource();
+            var token = cancellation.Token;
+            double lastFraction = -0.01;
+            string lastStage = string.Empty;
+            NativeCore.ProgressCallback onProgress = (fraction, stage, _) =>
+            {
+                // Проверка идёт прямо в рабочем потоке: отмена должна быстро
+                // дойти до ядра, а не ждать очереди BeginInvoke.
+                if (token.IsCancellationRequested) return 0;
+                if (fraction - lastFraction < 0.01 && stage == lastStage) return 1;
+                lastFraction = fraction;
+                lastStage = stage;
+                PostToUi(() => progressBar.Value = (int)(fraction * 100));
+                return 1;
             };
 
             buildButton.Enabled = false;
+            cancelButton.Enabled = true;
+            progressBar.Value = 0;
             Log("Строим печатную модель...");
             Task.Run(() =>
             {
@@ -180,23 +229,47 @@ namespace GrdeclPlugin
                 {
                     int triangles;
                     double[] built = NativeCore.BuildMesh(deck, property, "FLUIDS",
-                                                          options, out triangles);
-                    BeginInvoke(new Action(() =>
+                                                          options, out triangles,
+                                                          onProgress);
+                    PostToUi(() =>
                     {
                         mesh = built;
                         preview.SetMesh(built);
+                        progressBar.Value = 100;
                         Log("Готово: " + triangles + " треугольников.");
-                    }));
+                    });
+                }
+                catch (NativeCore.BuildCancelledException)
+                {
+                    PostToUi(() =>
+                    {
+                        progressBar.Value = 0;
+                        Log("Отменено.");
+                    });
                 }
                 catch (Exception ex)
                 {
-                    BeginInvoke(new Action(() => Log("Ошибка: " + ex.Message)));
+                    PostToUi(() =>
+                    {
+                        progressBar.Value = 0;
+                        Log("Ошибка: " + ex.Message);
+                    });
                 }
                 finally
                 {
-                    BeginInvoke(new Action(() => buildButton.Enabled = true));
+                    PostToUi(() =>
+                    {
+                        buildButton.Enabled = true;
+                        cancelButton.Enabled = false;
+                    });
                 }
             });
+        }
+
+        private void CancelClick(object sender, EventArgs e)
+        {
+            cancellation?.Cancel();
+            Log("Отмена запрошена...");
         }
 
         private void SaveStlClick(object sender, EventArgs e)

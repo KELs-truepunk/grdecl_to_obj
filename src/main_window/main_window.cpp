@@ -8,9 +8,12 @@
 #include <QMessageBox>
 #include <QGroupBox>
 #include <QSignalBlocker>
+#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
+#include <atomic>
 #include <exception>
 #include <iostream>
+#include <memory>
 
 #include "parser/parser.hpp"
 #include "grid_builder/grid_builder.hpp"
@@ -42,11 +45,81 @@
 #include <vtkPolyData.h>
 #include <vtkTriangle.h>
 
+namespace {
+
+QString stage_label(const char* stage) {
+    if (stage == nullptr) return QString();
+    const std::string name(stage);
+    if (name == "load") return QString::fromUtf8("Чтение deck...");
+    if (name == "load property") return QString::fromUtf8("Чтение свойства...");
+    if (name.rfind("parse", 0) == 0) return QString::fromUtf8("Разбор данных...");
+    if (name == "select") return QString::fromUtf8("Выбор ячеек...");
+    if (name == "rasterize") return QString::fromUtf8("Дискретизация...");
+    if (name == "components") return QString::fromUtf8("Поиск связных тел...");
+    if (name == "polygonize") return QString::fromUtf8("Построение поверхности...");
+    return QString::fromStdString(name);
+}
+
+} // namespace
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("GRDECL Viewer");
     resize(1200, 800);
     setup_ui();
     show_welcome_box();
+}
+
+MainWindow::~MainWindow() {
+    if (operationCancel) operationCancel->store(true);
+    if (printBuildWatcher) printBuildWatcher->waitForFinished();
+    if (codeWatcher) codeWatcher->waitForFinished();
+}
+
+QProgressDialog* MainWindow::make_progress_dialog(const QString& title) {
+    if (progressDialog) cleanup_progress();
+    progressDialog = new QProgressDialog(title, "Отмена", 0, 100, this);
+    progressDialog->setWindowModality(Qt::WindowModal);
+    progressDialog->setMinimumDuration(0);
+    progressDialog->setValue(0);
+    operationCancel = std::make_shared<std::atomic<bool>>(false);
+    QObject::connect(progressDialog, &QProgressDialog::canceled,
+                     this, [this]() {
+        if (operationCancel) operationCancel->store(true);
+    });
+    return progressDialog;
+}
+
+void MainWindow::cleanup_progress() {
+    if (progressDialog) {
+        progressDialog->disconnect();
+        progressDialog->close();
+        progressDialog->deleteLater();
+        progressDialog = nullptr;
+    }
+    operationCancel.reset();
+}
+
+void MainWindow::cancel_pending_operation() {
+    if (operationCancel) operationCancel->store(true);
+    if (printBuildWatcher) {
+        printBuildWatcher->waitForFinished();
+        printBuildWatcher->deleteLater();
+        printBuildWatcher = nullptr;
+    }
+    if (codeWatcher) {
+        codeWatcher->waitForFinished();
+        codeWatcher->deleteLater();
+        codeWatcher = nullptr;
+    }
+    cleanup_progress();
+    btnBuildPrint->setEnabled(true);
+}
+
+void MainWindow::report_progress(const QString& stage, double fraction) {
+    if (!progressDialog) return;
+    progressDialog->setLabelText(stage);
+    progressDialog->setValue(std::max(0, std::min(100,
+        static_cast<int>(fraction * 100.0))));
 }
 
 void MainWindow::setup_ui() {
@@ -362,7 +435,6 @@ void MainWindow::open_print_dialog() {
 
     const std::string deck = deck_path.toStdString();
     std::string property;
-    bool cursor_set = false;
     try {
         property = grdecl_print::find_property_file(deck, "FLUIDS");
         if (property.empty()) {
@@ -380,8 +452,6 @@ void MainWindow::open_print_dialog() {
             return;
         }
 
-        QApplication::setOverrideCursor(Qt::WaitCursor);
-        cursor_set = true;
         {
             const QSignalBlocker block(printKeywordCombo);
             printKeywordCombo->clear();
@@ -395,20 +465,7 @@ void MainWindow::open_print_dialog() {
                 QString::fromStdString(chosen));
             if (chosen_index >= 0) printKeywordCombo->setCurrentIndex(chosen_index);
         }
-
-        const std::string chosen =
-            printKeywordCombo->currentData().toString().toStdString();
-        const auto codes = grdecl_print::list_property_codes(deck, property, chosen);
-        QApplication::restoreOverrideCursor();
-        cursor_set = false;
-        if (codes.empty()) {
-            QMessageBox::warning(this, "Печатная модель",
-                                 "В свойстве нет значений ячеек.");
-            return;
-        }
-        fill_print_codes_ui(codes);
     } catch (const std::exception& e) {
-        if (cursor_set) QApplication::restoreOverrideCursor();
         QMessageBox::critical(this, "Печатная модель",
                               QString("Ошибка чтения свойства: %1").arg(e.what()));
         return;
@@ -417,12 +474,56 @@ void MainWindow::open_print_dialog() {
     pending_deck = deck;
     pending_property = property;
     pending_keyword = printKeywordCombo->currentData().toString().toStdString();
+    pending_code = 5;
+    start_codes_load();
+}
+
+void MainWindow::update_pending_status(const QString& hint) {
     statusLabel->setText(
-        QString("Подготовлено для печати:\n%1\nСвойство: %2 (%3)\n"
-                "Нажмите «Построить печатную модель».")
-            .arg(deck_path)
+        QString("Подготовлено для печати:\n%1\nСвойство: %2 (%3)\n%4")
+            .arg(QString::fromStdString(pending_deck))
             .arg(QString::fromStdString(pending_property))
-            .arg(QString::fromStdString(pending_keyword)));
+            .arg(QString::fromStdString(pending_keyword))
+            .arg(hint));
+}
+
+void MainWindow::start_codes_load() {
+    if (pending_deck.empty() || pending_property.empty() ||
+        pending_keyword.empty()) {
+        return;
+    }
+    if (codeWatcher || printBuildWatcher) cancel_pending_operation();
+
+    make_progress_dialog(QString::fromUtf8("Чтение кодов свойства..."));
+    const std::string deck = pending_deck;
+    const std::string property = pending_property;
+    const std::string keyword = pending_keyword;
+    const auto cancel = operationCancel;
+    auto callback = [this, cancel](const char* stage, double fraction) {
+        if (cancel->load(std::memory_order_relaxed)) return false;
+        const QString label = stage_label(stage);
+        QMetaObject::invokeMethod(this, [this, label, fraction]() {
+            report_progress(label, fraction);
+        }, Qt::QueuedConnection);
+        return true;
+    };
+
+    codeWatcher = new QFutureWatcher<CodeListOutcome>(this);
+    connect(codeWatcher, &QFutureWatcher<CodeListOutcome>::finished,
+            this, &MainWindow::codes_finished);
+    codeWatcher->setFuture(QtConcurrent::run([=]() -> CodeListOutcome {
+        CodeListOutcome out;
+        try {
+            out.codes = grdecl_print::list_property_codes(
+                deck, property, keyword, callback);
+        } catch (const grdecl_core::Cancelled&) {
+            out.cancelled = true;
+        } catch (const std::exception& e) {
+            out.error = e.what();
+        }
+        return out;
+    }));
+    update_pending_status(QString::fromUtf8("Загрузка кодов..."));
 }
 
 void MainWindow::fill_print_codes_ui(
@@ -450,18 +551,36 @@ void MainWindow::refresh_print_codes() {
     if (pending_deck.empty() || pending_property.empty()) return;
     const std::string keyword =
         printKeywordCombo->currentData().toString().toStdString();
-    if (keyword.empty()) return;
-    try {
-        QApplication::setOverrideCursor(Qt::WaitCursor);
-        const auto codes = grdecl_print::list_property_codes(
-            pending_deck, pending_property, keyword);
-        QApplication::restoreOverrideCursor();
-        if (!codes.empty()) fill_print_codes_ui(codes);
-    } catch (const std::exception& e) {
-        QApplication::restoreOverrideCursor();
-        QMessageBox::warning(this, "Печатная модель",
-                             QString("Не удалось прочитать коды: %1").arg(e.what()));
+    if (keyword.empty() || keyword == pending_keyword) return;
+    pending_keyword = keyword;
+    start_codes_load();
+}
+
+void MainWindow::codes_finished() {
+    if (!codeWatcher) return;
+    const CodeListOutcome out = codeWatcher->result();
+    codeWatcher->deleteLater();
+    codeWatcher = nullptr;
+    cleanup_progress();
+
+    if (out.cancelled) {
+        update_pending_status(QString::fromUtf8("Загрузка кодов отменена."));
+        return;
     }
+    if (!out.error.empty()) {
+        QMessageBox::warning(this, "Печатная модель",
+                             QString("Не удалось прочитать коды: %1")
+                                 .arg(QString::fromStdString(out.error)));
+        return;
+    }
+    if (out.codes.empty()) {
+        update_pending_status(QString::fromUtf8("В свойстве нет значений ячеек."));
+        return;
+    }
+    fill_print_codes_ui(out.codes);
+    pending_code = printCodeCombo->currentData().toInt();
+    update_pending_status(
+        QString::fromUtf8("Нажмите «Построить печатную модель»."));
 }
 
 void MainWindow::build_print_model() {
@@ -470,6 +589,8 @@ void MainWindow::build_print_model() {
                              "Сначала откройте GRDECL в режиме «Модель для печати».");
         return;
     }
+    if (printBuildWatcher) return;
+    if (codeWatcher) cancel_pending_operation();
 
     grdecl_print::PrintOptions options;
     options.code = printCodeCombo->currentData().toInt();
@@ -478,26 +599,66 @@ void MainWindow::build_print_model() {
     options.layer_pitch_mm = printLayerPitchSpin->value();
     options.vertical_scale = printVerticalSpin->value();
     options.largest_body_only = printLargestOnly->isChecked();
+    pending_code = options.code;
 
-    grdecl_print::PrintResult result;
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    try {
-        result = grdecl_print::build_print_mesh(
-            pending_deck, pending_property, pending_keyword, options);
-    } catch (const std::exception& e) {
-        QApplication::restoreOverrideCursor();
+    const std::string deck = pending_deck;
+    const std::string property = pending_property;
+    const std::string keyword = pending_keyword;
+    make_progress_dialog(QString::fromUtf8("Построение печатной модели..."));
+    const auto cancel = operationCancel;
+    auto callback = [this, cancel](const char* stage, double fraction) {
+        if (cancel->load(std::memory_order_relaxed)) return false;
+        const QString label = stage_label(stage);
+        QMetaObject::invokeMethod(this, [this, label, fraction]() {
+            report_progress(label, fraction);
+        }, Qt::QueuedConnection);
+        return true;
+    };
+    options.progress = callback;
+
+    btnBuildPrint->setEnabled(false);
+    printBuildWatcher = new QFutureWatcher<PrintBuildOutcome>(this);
+    connect(printBuildWatcher, &QFutureWatcher<PrintBuildOutcome>::finished,
+            this, &MainWindow::print_build_finished);
+    printBuildWatcher->setFuture(QtConcurrent::run([=]() -> PrintBuildOutcome {
+        PrintBuildOutcome out;
+        out.code = options.code;
+        try {
+            out.result = grdecl_print::build_print_mesh(
+                deck, property, keyword, options);
+        } catch (const grdecl_core::Cancelled&) {
+            out.cancelled = true;
+        } catch (const std::exception& e) {
+            out.error = e.what();
+        }
+        return out;
+    }));
+}
+
+void MainWindow::print_build_finished() {
+    if (!printBuildWatcher) return;
+    const PrintBuildOutcome out = printBuildWatcher->result();
+    printBuildWatcher->deleteLater();
+    printBuildWatcher = nullptr;
+    cleanup_progress();
+    btnBuildPrint->setEnabled(true);
+
+    if (out.cancelled) {
+        statusLabel->setText(QString::fromUtf8("Построение отменено."));
+        return;
+    }
+    if (!out.error.empty()) {
         QMessageBox::critical(this, "Печатная модель",
-                              QString("Ошибка построения: %1").arg(e.what()));
+                              QString("Ошибка построения: %1")
+                                  .arg(QString::fromStdString(out.error)));
         return;
     }
-    QApplication::restoreOverrideCursor();
-
-    if (!result.ok) {
+    if (!out.result.ok) {
         QMessageBox::warning(this, "Печатная модель",
-                             QString::fromStdString(result.error));
+                             QString::fromStdString(out.result.error));
         return;
     }
-    apply_print_result(result, options.code);
+    apply_print_result(out.result, out.code);
 }
 
 void MainWindow::apply_print_result(const grdecl_print::PrintResult& result, int code) {

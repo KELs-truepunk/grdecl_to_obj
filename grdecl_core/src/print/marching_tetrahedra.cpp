@@ -1,5 +1,7 @@
 #include "print/marching_tetrahedra.hpp"
 
+#include "core/progress.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -74,7 +76,7 @@ void emit_triangle(TriangleMesh& mesh,
 TriangleMesh polygonize(const std::vector<uint8_t>& occupancy,
                         size_t nx, size_t ny, size_t nz,
                         double sx, double sy, double sz,
-                        double level) {
+                        double level, const VoxelProgress& progress) {
     TriangleMesh mesh;
     if (nx < 2 || ny < 2 || nz < 2) return mesh;
     if (occupancy.size() < nx * ny * nz) return mesh;
@@ -83,6 +85,9 @@ TriangleMesh polygonize(const std::vector<uint8_t>& occupancy,
     mesh.vertices.reserve(1024 * 9);
 
     for (size_t z = 0; z + 1 < nz; ++z) {
+        if (progress && !progress(static_cast<double>(z) / nz)) {
+            throw grdecl_core::Cancelled();
+        }
         for (size_t y = 0; y + 1 < ny; ++y) {
             for (size_t x = 0; x + 1 < nx; ++x) {
                 Vec3 lattice[8];
@@ -166,6 +171,7 @@ TriangleMesh polygonize(const std::vector<uint8_t>& occupancy,
             }
         }
     }
+    if (progress && !progress(1.0)) throw grdecl_core::Cancelled();
     return mesh;
 }
 

@@ -28,6 +28,7 @@ grdecl_print::PrintOptions to_options(const GrdeclPrintOptionsC* options) {
     result.pitch_mm = options->pitch_mm;
     result.vertical_scale = options->vertical_scale;
     result.largest_body_only = options->largest_body_only != 0;
+    result.layer_pitch_mm = options->layer_pitch_mm;
     return result;
 }
 
@@ -75,8 +76,17 @@ int grdecl_build_print_mesh(const char* deck_path, const char* property_path,
 
     grdecl_print::PrintResult result;
     try {
+        auto print_options = to_options(options);
+        if (options != nullptr && options->progress != nullptr) {
+            print_options.progress = [&](const char* stage, double fraction) {
+                return options->progress(fraction, stage, options->user_data) != 0;
+            };
+        }
         result = grdecl_print::build_print_mesh(
-            deck_path, property_path, keyword, to_options(options));
+            deck_path, property_path, keyword, print_options);
+    } catch (const grdecl_core::Cancelled&) {
+        set_error("cancelled");
+        return 0;
     } catch (const std::exception& e) {
         set_error(e.what());
         return 0;

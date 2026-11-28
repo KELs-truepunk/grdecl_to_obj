@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -140,6 +141,39 @@ void test_single_cell_deck() {
         deck.string(), property.string(), "FLUIDS", coarse_layers);
     check(layered.ok && layered.grid_z < result.grid_z,
           "deck: layer_pitch_mm changes Z resolution");
+
+    // Прогресс должен быть монотонным и доходить до 100%, отмена — прерывать сборку.
+    std::vector<std::string> stages_seen;
+    double last_fraction = -1.0;
+    bool monotonic = true;
+    options.progress = [&](const char* stage, double fraction) {
+        if (stages_seen.empty() || stages_seen.back() != stage) {
+            stages_seen.emplace_back(stage);
+        }
+        if (fraction + 1e-9 < last_fraction) monotonic = false;
+        last_fraction = fraction;
+        return true;
+    };
+    const auto progressed = grdecl_print::build_print_mesh(
+        deck.string(), property.string(), "FLUIDS", options);
+    check(progressed.ok && monotonic, "deck: progress is monotonic");
+    check(last_fraction > 0.999, "deck: progress reaches 100%");
+    for (const char* stage : {"load", "rasterize", "polygonize"}) {
+        check(std::find(stages_seen.begin(), stages_seen.end(), stage) !=
+                  stages_seen.end(),
+              std::string("deck: progress stage ") + stage);
+    }
+
+    options.progress = [](const char*, double) { return false; };
+    bool cancelled = false;
+    try {
+        grdecl_print::build_print_mesh(deck.string(), property.string(),
+                                       "FLUIDS", options);
+    } catch (const grdecl_core::Cancelled&) {
+        cancelled = true;
+    }
+    check(cancelled, "deck: progress callback cancels the build");
+    options.progress = {};
 
     const grdecl_print::TriangleMesh mesh{result.vertices};
     const auto validation = grdecl_print::validate_mesh(mesh);

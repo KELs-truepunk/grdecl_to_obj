@@ -13,12 +13,20 @@
 extern "C" {
 #endif
 
+// Возвращает 0, если операцию нужно отменить. Вызывается из рабочего потока.
+typedef int (*GrdeclProgressCallback)(double progress, const char* stage,
+                                      void* user_data);
+
 struct GrdeclPrintOptionsC {
     int code;                 // код свойства, по умолчанию 5
     double size_mm;           // самая длинная сторона модели, мм
     double pitch_mm;          // шаг по X/Y, мм
     double vertical_scale;    // масштаб по Z
     int largest_body_only;    // оставить только самое большое тело
+    // Поля ниже добавлены в конец, чтобы не ломать старые вызывающие.
+    double layer_pitch_mm;    // 0 — использовать pitch_mm
+    GrdeclProgressCallback progress;
+    void* user_data;
 };
 
 struct GrdeclMeshC {

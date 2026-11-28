@@ -6,6 +6,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <sstream>
@@ -192,8 +193,10 @@ std::string path_key(const fs::path& path) {
 template <class Ranges, class Callback>
 bool for_each_token(const Ranges& files,
                     std::string_view keyword,
-                    Callback&& callback) {
+                    Callback&& callback,
+                    const std::function<bool()>& cancelled = {}) {
     bool in_section = false;
+    size_t token_count = 0;
 
     for (const auto& source : files) {
         std::ifstream file(source.path, std::ios::binary);
@@ -223,6 +226,9 @@ bool for_each_token(const Ranges& files,
                         in_section = false;
                         break;
                     }
+                    if (cancelled && (++token_count % 4096 == 0) && cancelled()) {
+                        throw grdecl_core::Cancelled();
+                    }
                     if (callback(token)) return true;
                 }
             }
@@ -239,7 +245,10 @@ Parser::Parser(const std::string& path) : file_path(path) {}
 bool Parser::load() {
     source_files_.clear();
     std::set<std::string> visited;
-    return collect_source_files(file_path, source_files_, visited, 0);
+    const bool ok = collect_source_files(file_path, source_files_, visited, 0);
+    // Callback может прервать чтение на любой строке INCLUDE-разбора.
+    if (progress_ && !progress_("load", 1.0)) throw grdecl_core::Cancelled();
+    return ok;
 }
 
 bool Parser::collect_source_files(const std::string& current_path,
@@ -290,6 +299,10 @@ bool Parser::collect_source_files(const std::string& current_path,
     std::string line;
     for (; std::getline(file, line); ++line_number) {
         const size_t current_line = line_number;
+        if (progress_ && (line_number % 4096 == 0) &&
+            !progress_("load", 0.0)) {
+            throw grdecl_core::Cancelled();
+        }
         strip_comment(line);
         const std::string content = trim(line);
         if (content.empty()) continue;
@@ -377,6 +390,16 @@ std::vector<float> Parser::parse_keyword(const std::string& keyword) const {
         }
     };
 
+    const std::string stage = "parse " + keyword;
+    auto cancelled = [&]() {
+        if (!progress_) return false;
+        const double fraction = progress_expected_ > 0
+            ? std::min(1.0, static_cast<double>(data.size()) /
+                                static_cast<double>(progress_expected_))
+            : 0.0;
+        return !progress_(stage.c_str(), fraction);
+    };
+
     for_each_token(source_files_, keyword, [&](std::string_view raw) {
         const size_t star = raw.find('*');
 
@@ -406,7 +429,15 @@ std::vector<float> Parser::parse_keyword(const std::string& keyword) const {
         previous = value;
         have_previous = true;
         return false;
-    });
+    }, cancelled);
 
+    if (progress_) {
+        // Даже короткий keyword должен показать 100% в своём этапе.
+        const double fraction = progress_expected_ > 0
+            ? std::min(1.0, static_cast<double>(data.size()) /
+                                static_cast<double>(progress_expected_))
+            : 1.0;
+        if (!progress_(stage.c_str(), fraction)) throw grdecl_core::Cancelled();
+    }
     return data;
 }

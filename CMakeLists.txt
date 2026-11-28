@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON) # Автоматическая обработка сигналов/слотов Qt
 
 # Ищем библиотеки
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
 find_package(VTK REQUIRED COMPONENTS
     CommonCore
     CommonDataModel
@@ -49,6 +49,7 @@ target_include_directories(grdecl_viewer PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(grdecl_viewer PRIVATE
     grdecl_core
     Qt6::Widgets
+    Qt6::Concurrent
     ${VTK_LIBRARIES}
 )
 

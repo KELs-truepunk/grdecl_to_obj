@@ -12,6 +12,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <memory>
 #include <queue>
 #include <string>
 #include <vector>
@@ -23,6 +24,29 @@ namespace grdecl_print {
 namespace {
 
 constexpr size_t kMaxVoxels = 80'000'000;
+
+// Стадии основного пайплайна: каждая занимает свой диапазон [0, 1].
+void report(const grdecl_core::ProgressCallback& progress,
+            const char* stage, double lo, double hi, double fraction) {
+    if (!progress) return;
+    const double clamped = std::max(0.0, std::min(1.0, fraction));
+    if (!progress(stage, lo + (hi - lo) * clamped)) {
+        throw grdecl_core::Cancelled();
+    }
+}
+
+// Разные попытки разбора keyword могут начинаться с нуля — не даём индикатору
+// откатываться назад.
+grdecl_core::ProgressCallback make_monotonic(
+    const grdecl_core::ProgressCallback& callback) {
+    if (!callback) return {};
+    auto last = std::make_shared<double>(-1.0);
+    return [callback, last](const char* stage, double fraction) {
+        if (fraction < *last) fraction = *last;
+        *last = fraction;
+        return callback(stage, fraction);
+    };
+}
 
 struct Point3 {
     double x = 0.0, y = 0.0, z = 0.0;
@@ -70,7 +94,8 @@ bool build_cells(const std::vector<int>& dims,
                  const std::vector<float>& actnum,
                  const std::vector<float>& categories,
                  int code,
-                 std::vector<Cell>& cells) {
+                 std::vector<Cell>& cells,
+                 const grdecl_core::ProgressCallback& progress = {}) {
     const int nx = dims[0], ny = dims[1], nz = dims[2];
     const size_t total = static_cast<size_t>(nx) * ny * nz;
     const size_t need_coords = 6ull * (nx + 1) * (ny + 1);
@@ -83,6 +108,10 @@ bool build_cells(const std::vector<int>& dims,
 
     cells.clear();
     for (size_t idx = 0; idx < total; ++idx) {
+        if (progress && (idx % 65536 == 0)) {
+            report(progress, "select", 0.30, 0.40,
+                   static_cast<double>(idx) / static_cast<double>(total));
+        }
         if (actnum[idx] < 0.5f) continue;
         if (categories[idx] != static_cast<float>(code)) continue;
 
@@ -124,12 +153,14 @@ bool build_cells(const std::vector<int>& dims,
         }
         cells.push_back(cell);
     }
+    report(progress, "select", 0.30, 0.40, 1.0);
     return true;
 }
 
 void rasterize(const std::vector<Cell>& cells,
                std::vector<uint8_t>& occupancy,
-               size_t nx, size_t ny, size_t nz) {
+               size_t nx, size_t ny, size_t nz,
+               const grdecl_core::ProgressCallback& progress = {}) {
     constexpr int tet[6][4] = {
         {0, 1, 3, 7}, {0, 1, 5, 7}, {0, 2, 3, 7},
         {0, 2, 6, 7}, {0, 4, 5, 7}, {0, 4, 6, 7}
@@ -156,7 +187,13 @@ void rasterize(const std::vector<Cell>& cells,
         return x0 < x1 && y0 < y1 && z0 < z1;
     };
 
-    for (const Cell& cell : cells) {
+    const size_t report_step = std::max<size_t>(1, cells.size() / 1000);
+    for (size_t cell_index = 0; cell_index < cells.size(); ++cell_index) {
+        const Cell& cell = cells[cell_index];
+        if (progress && (cell_index % report_step == 0)) {
+            report(progress, "rasterize", 0.40, 0.75,
+                   static_cast<double>(cell_index) / cells.size());
+        }
         for (const auto& indices : tet) {
             const Point3& a = cell.p[indices[0]];
             const Point3& b = cell.p[indices[1]];
@@ -207,16 +244,22 @@ void rasterize(const std::vector<Cell>& cells,
             }
         }
     }
+    report(progress, "rasterize", 0.40, 0.75, 1.0);
 }
 
 size_t keep_largest_component(std::vector<uint8_t>& occupancy,
-                              size_t nx, size_t ny, size_t nz) {
+                              size_t nx, size_t ny, size_t nz,
+                              const grdecl_core::ProgressCallback& progress = {}) {
     const size_t layer = nx * ny;
     std::vector<int32_t> labels(occupancy.size(), 0);
     std::vector<uint64_t> sizes(1, 0);
     std::vector<size_t> queue;
 
     for (size_t seed = 0; seed < occupancy.size(); ++seed) {
+        if (progress && (seed % 65536 == 0)) {
+            report(progress, "components", 0.75, 0.85,
+                   static_cast<double>(seed) / occupancy.size());
+        }
         if (occupancy[seed] == 0 || labels[seed] != 0) continue;
         const int32_t label = static_cast<int32_t>(sizes.size());
         sizes.push_back(0);
@@ -246,6 +289,7 @@ size_t keep_largest_component(std::vector<uint8_t>& occupancy,
         }
     }
 
+    report(progress, "components", 0.75, 0.85, 1.0);
     if (sizes.size() <= 1) return 0;
     size_t largest = 1;
     for (size_t i = 2; i < sizes.size(); ++i) {
@@ -315,17 +359,40 @@ std::vector<std::string> find_property_keywords(const std::string& property_path
     return found;
 }
 
-std::vector<PropertyCode> list_property_codes(const std::string& deck_path,
-                                              const std::string& property_path,
-                                              const std::string& keyword) {
+std::vector<PropertyCode> list_property_codes(
+    const std::string& deck_path,
+    const std::string& property_path,
+    const std::string& keyword,
+    const grdecl_core::ProgressCallback& progress_raw) {
+    const auto progress = make_monotonic(progress_raw);
+    report(progress, "load", 0.0, 0.5, 0.0);
     Parser deck(deck_path);
+    deck.set_progress([&](const char*, double fraction) {
+        report(progress, "load", 0.0, 0.5, fraction);
+        return true;
+    });
     if (!deck.load()) return {};
     const auto dims = deck.get_specgrid();
     if (dims.size() != 3) return {};
+    const size_t total_cells = static_cast<size_t>(dims[0]) *
+                               static_cast<size_t>(dims[1]) *
+                               static_cast<size_t>(dims[2]);
+    deck.set_progress([&](const char*, double fraction) {
+        report(progress, "parse ACTNUM", 0.5, 0.6, fraction);
+        return true;
+    }, total_cells);
     auto actnum = deck.parse_keyword("ACTNUM");
 
     Parser property(property_path);
+    property.set_progress([&](const char*, double fraction) {
+        report(progress, "load property", 0.6, 0.7, fraction);
+        return true;
+    });
     if (!property.load()) return {};
+    property.set_progress([&](const char*, double fraction) {
+        report(progress, "parse property", 0.7, 1.0, fraction);
+        return true;
+    }, total_cells);
     auto categories = property.parse_keyword(keyword);
     if (categories.empty()) return {};
 
@@ -362,38 +429,75 @@ PrintResult build_print_mesh(const std::string& deck_path,
         return result;
     }
 
+    const auto progress = make_monotonic(options.progress);
+    report(progress, "load", 0.0, 0.05, 0.0);
     Parser deck(deck_path);
+    deck.set_progress([&](const char*, double fraction) {
+        report(progress, "load", 0.0, 0.05, fraction);
+        return true;
+    });
     if (!deck.load()) {
         result.error = "cannot load " + deck_path;
         return result;
     }
+    report(progress, "load", 0.0, 0.05, 1.0);
     const auto dims = deck.get_specgrid();
     if (dims.size() != 3) {
         result.error = "SPECGRID is missing in " + deck_path;
         return result;
     }
 
-    auto coords = deck.parse_keyword("COORD");
-    auto zcorn = deck.parse_keyword("ZCORN");
-    auto actnum = deck.parse_keyword("ACTNUM");
+    const size_t total_cells = static_cast<size_t>(dims[0]) *
+                               static_cast<size_t>(dims[1]) *
+                               static_cast<size_t>(dims[2]);
+    auto parse_deck_keyword = [&](const char* keyword, const char* stage,
+                                  double lo, double hi, size_t expected) {
+        deck.set_progress([&, stage, lo, hi](const char*, double fraction) {
+            report(progress, stage, lo, hi, fraction);
+            return true;
+        }, expected);
+        return deck.parse_keyword(keyword);
+    };
+    auto coords = parse_deck_keyword(
+        "COORD", "parse COORD", 0.05, 0.07,
+        6ull * (static_cast<size_t>(dims[0]) + 1) *
+              (static_cast<size_t>(dims[1]) + 1));
+    auto zcorn = parse_deck_keyword("ZCORN", "parse ZCORN", 0.07, 0.20,
+                                   8ull * total_cells);
+    auto actnum = parse_deck_keyword("ACTNUM", "parse ACTNUM", 0.20, 0.25,
+                                     total_cells);
     if (actnum.empty()) {
         result.error = "ACTNUM is missing in " + deck_path;
         return result;
     }
 
+    report(progress, "load property", 0.25, 0.26, 0.0);
     Parser property(property_path);
+    property.set_progress([&](const char*, double fraction) {
+        report(progress, "load property", 0.25, 0.26, fraction);
+        return true;
+    });
     if (!property.load()) {
         result.error = "cannot load " + property_path;
         return result;
     }
+    report(progress, "load property", 0.25, 0.26, 1.0);
+
+    auto parse_property_keyword = [&](const std::string& name) {
+        property.set_progress([&](const char*, double fraction) {
+            report(progress, "parse property", 0.26, 0.30, fraction);
+            return true;
+        }, total_cells);
+        return property.parse_keyword(name);
+    };
     std::string used_keyword = keyword;
-    auto categories = property.parse_keyword(used_keyword);
+    auto categories = parse_property_keyword(used_keyword);
     if (categories.empty()) {
         // Mel экспортирует свойство как SAT_ZONES, jurasic/ach — как FLUIDS.
         for (const char* alternative : kPropertyKeywords) {
             if (lower_copy(alternative) == lower_copy(used_keyword)) continue;
             if (!property.has_keyword(alternative)) continue;
-            auto candidate = property.parse_keyword(alternative);
+            auto candidate = parse_property_keyword(alternative);
             if (candidate.empty()) continue;
             used_keyword = alternative;
             categories = std::move(candidate);
@@ -408,7 +512,7 @@ PrintResult build_print_mesh(const std::string& deck_path,
 
     std::vector<Cell> cells;
     if (!build_cells(dims, coords, zcorn, actnum, categories,
-                     options.code, cells)) {
+                     options.code, cells, progress)) {
         result.error = "COORD/ZCORN/ACTNUM/property have inconsistent sizes";
         return result;
     }
@@ -477,7 +581,7 @@ PrintResult build_print_mesh(const std::string& deck_path,
     result.grid_z = gz;
 
     std::vector<uint8_t> occupancy(gx * gy * gz, 0);
-    rasterize(cells, occupancy, gx, gy, gz);
+    rasterize(cells, occupancy, gx, gy, gz, progress);
     std::vector<Cell>().swap(cells);
 
     result.sampled_voxels = count_components(occupancy);
@@ -494,6 +598,10 @@ PrintResult build_print_mesh(const std::string& deck_path,
         std::vector<size_t> queue;
         const size_t layer = gx * gy;
         for (size_t seed = 0; seed < probe.size(); ++seed) {
+            if (progress && (seed % 65536 == 0)) {
+                report(progress, "components", 0.85, 0.90,
+                       static_cast<double>(seed) / probe.size());
+            }
             if (probe[seed] == 0 || labels[seed] != 0) continue;
             ++bodies;
             const int32_t label = static_cast<int32_t>(bodies);
@@ -526,9 +634,13 @@ PrintResult build_print_mesh(const std::string& deck_path,
         result.sampled_voxels = keep_largest_component(occupancy, gx, gy, gz);
     }
 
-    TriangleMesh mesh = polygonize(occupancy, gx, gy, gz,
-                                   options.pitch_mm, options.pitch_mm,
-                                   layer_pitch);
+    TriangleMesh mesh = polygonize(
+        occupancy, gx, gy, gz,
+        options.pitch_mm, options.pitch_mm, layer_pitch, 0.55,
+        [&](double fraction) {
+            report(progress, "polygonize", 0.90, 1.0, fraction);
+            return true;
+        });
     occupancy.clear();
 
     MeshValidation validation = validate_mesh(mesh);

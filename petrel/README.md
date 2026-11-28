@@ -5,9 +5,10 @@ Petrel 2018 и Ocean SDK 2018. Ниже — что нужно сделать н�
 
 ## Состав
 
-- `GrdeclPlugin/NativeCore.cs` — P/Invoke в `grdecl_core.dll` (x64, cdecl).
+- `GrdeclPlugin/NativeCore.cs` — P/Invoke в `grdecl_core.dll` (x64, cdecl),
+  включая callback прогресса/отмены.
 - `GrdeclPlugin/GrdeclPanel.cs` — dockable-панель: deck, свойство, код, параметры
-  печати, кнопки «Построить» и «Сохранить STL», лог.
+  печати, кнопки «Построить», «Отмена» и «Сохранить STL», прогрессбар, лог.
 - `GrdeclPlugin/MeshPreview.cs` — 3D-превью меша внутри панели (GDI+, вращение мышью),
   без Qt и без внешних 3D-библиотек.
 - `GrdeclPlugin/GrdeclModule.cs` — Ocean-модуль (только при определённом `OCEAN_SDK`);
@@ -29,6 +30,13 @@ cmake --build build-win --config Release --target grdecl_core_shared
 - `grdecl_free_mesh`
 - `grdecl_write_stl`
 - `grdecl_last_error`
+
+Структура `GrdeclPrintOptionsC` и одноимённый C#-тип должны совпадать:
+поля `layer_pitch_mm`, `progress`, `user_data` добавлены в конец, обе стороны
+уже обновлены. `progress` — указатель на
+`int (double fraction, const char* stage, void* user_data)`, возврат `0` отменяет
+сборку; ядро бросает `Cancelled`, C API возвращает `0` с ошибкой `cancelled`.
+При сборке DLL из старых исходников пересоберите и C#-плагин.
 
 ## Сборка плагина
 
@@ -52,6 +60,7 @@ cmake --build build-win --config Release --target grdecl_core_shared
 
 - Чтение grid/property напрямую из data model Petrel ещё не реализовано:
   плагин работает с файлами `.GRDECL` на диске.
-- Прогресс и отмена длинной сборки в C API пока не передаются.
+- Прогресс и отмена передаются в C API и панели, но пока не проверены
+  на Windows (delegate и registration-код требуют реального SDK).
 - Точные имена Ocean API нужно сверить на VM — без SDK они не могут быть
   проверены компиляцией.

@@ -1,10 +1,14 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace grdecl_print {
+
+// Возвращает false для отмены полигонизации.
+using VoxelProgress = std::function<bool(double)>;
 
 struct TriangleMesh {
     // По 9 doubles на треугольник: x,y,z первого, второго и третьего вершин.
@@ -16,7 +20,8 @@ struct TriangleMesh {
 TriangleMesh polygonize(const std::vector<uint8_t>& occupancy,
                         size_t nx, size_t ny, size_t nz,
                         double sx, double sy, double sz,
-                        double level = 0.55);
+                        double level = 0.55,
+                        const VoxelProgress& progress = {});
 
 struct MeshValidation {
     bool watertight = false;

@@ -26,6 +26,16 @@ void write_file(const fs::path& path, const std::string& content) {
     out << content;
 }
 
+int count_progress(double, const char* stage, void* user_data) {
+    if (stage == nullptr || user_data == nullptr) return 0;
+    ++*static_cast<int*>(user_data);
+    return 1;
+}
+
+int cancel_progress(double, const char*, void*) {
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -66,6 +76,9 @@ int main() {
     options.pitch_mm = 2.0;
     options.vertical_scale = 0.2;
     options.largest_body_only = 1;
+    options.layer_pitch_mm = 0.0;
+    options.progress = nullptr;
+    options.user_data = nullptr;
 
     GrdeclMeshC mesh;
     check(grdecl_build_print_mesh(deck.string().c_str(), property.string().c_str(),
@@ -85,6 +98,26 @@ int main() {
     grdecl_free_mesh(&mesh);
     check(mesh.vertices == nullptr && mesh.triangle_count == 0,
           "c_api: mesh freed");
+
+    // Прогресс доходит до вызова и передаёт stage; отмена возвращает 0.
+    int progress_calls = 0;
+    options.progress = count_progress;
+    options.user_data = &progress_calls;
+    check(grdecl_build_print_mesh(deck.string().c_str(), property.string().c_str(),
+                                  "FLUIDS", &options, &mesh) == 1,
+          std::string("c_api: mesh built with progress (") + grdecl_last_error() + ")");
+    check(progress_calls > 0, "c_api: progress callback invoked");
+    grdecl_free_mesh(&mesh);
+
+    options.progress = cancel_progress;
+    options.user_data = nullptr;
+    check(grdecl_build_print_mesh(deck.string().c_str(), property.string().c_str(),
+                                  "FLUIDS", &options, &mesh) == 0,
+          "c_api: cancelled build returns 0");
+    check(std::string(grdecl_last_error()) == "cancelled",
+          "c_api: cancelled error message");
+    check(mesh.vertices == nullptr && mesh.triangle_count == 0,
+          "c_api: no mesh after cancel");
 
     fs::remove_all(dir);
     if (failures != 0) {

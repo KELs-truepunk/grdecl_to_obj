@@ -89,7 +89,10 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - [x] проверка watertight / winding / объёма;
   - [x] опция «только наибольшее связное тело»;
   - [ ] round-trip проверка STL (внешними инструментами).
-- [ ] Прогресс и отмена (callback в C API).
+- [x] Прогресс и отмена: `grdecl_core/include/core/progress.hpp`,
+      callback в `PrintOptions` и `Parser`, C API
+      `GrdeclProgressCallback` (0 = отмена), Qt `QProgressDialog` + `QtConcurrent`
+      и Petrel `ProgressBar` + «Отмена». teсты: `print`, `c_api`.
 - [x] Лимит размера sampling-сетки (80M вокселей — ниже 250M в Python,
       чтобы уложить метки связности в память).
 - [x] Параметры по умолчанию как в эталоне:
@@ -99,6 +102,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   число треугольников, габариты, объём, watertight, число тел.
 - [ ] Если золотых STL нет — сгенерировать эталон через `petrel_to_stl.py`
   или проверить watertight/объём/визуально.
+- [ ] Визуально проверить в настоящем GUI диалог прогресса и кнопку «Отмена»
+  (under offscreen проверен только запуск).
 
 ## 4. Этап 2. Вкладка «Модель для печати»
 
@@ -160,7 +165,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - [x] выбор дискретного свойства (файл, авто-поиск в `paramaters/`);
   - [x] выбор кода;
   - [x] параметры печати;
-  - [x] лог (прогресс/отмена пока не передаются);
+  - [x] лог, `ProgressBar` и кнопка «Отмена»;
   - [x] 3D-превью (GDI+, вращение мышью).
 - [ ] Чтение grid/property напрямую из Petrel data model (сейчас файлы на диске).
 - [x] P/Invoke `grdecl_core.dll` (x64, cdecl) — цель `grdecl_core_shared` в CMake.

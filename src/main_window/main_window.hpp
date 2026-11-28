@@ -10,15 +10,30 @@
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QPushButton>
+#include <QFutureWatcher>
+#include <QProgressDialog>
+#include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "editor/mesh_editor.hpp"
+#include "print/print_pipeline.hpp"
 
-namespace grdecl_print {
-struct PrintResult;
-struct PropertyCode;
-}
+// Результаты фоновых операций. Исключения ловятся в рабочем потоке, чтобы
+// QFuture никогда не бросал их в главном потоке.
+struct PrintBuildOutcome {
+    grdecl_print::PrintResult result;
+    int code = 0;
+    bool cancelled = false;
+    std::string error;
+};
+
+struct CodeListOutcome {
+    std::vector<grdecl_print::PropertyCode> codes;
+    bool cancelled = false;
+    std::string error;
+};
 
 // Главное окно: загрузка модели и параметров, настройка масштаба, просмотр и экспорт.
 class MainWindow : public QMainWindow {
@@ -26,7 +41,7 @@ class MainWindow : public QMainWindow {
 
 public:
     MainWindow(QWidget* parent = nullptr);
-    ~MainWindow() = default;
+    ~MainWindow() override;
 
 private slots:
     // Действия, вызываемые кнопками интерфейса или изменением масштаба.
@@ -35,6 +50,8 @@ private slots:
     void open_print_dialog();
     void build_print_model();
     void refresh_print_codes();
+    void print_build_finished();
+    void codes_finished();
     void apply_import_mode();
     void refresh_3d_view();
     void open_parameters_dialog();
@@ -67,6 +84,12 @@ private:
     void refresh_status_after_edit();
     void apply_print_result(const grdecl_print::PrintResult& result, int code);
     void fill_print_codes_ui(const std::vector<grdecl_print::PropertyCode>& codes);
+    void start_codes_load();
+    void update_pending_status(const QString& hint);
+    QProgressDialog* make_progress_dialog(const QString& title);
+    void cleanup_progress();
+    void cancel_pending_operation();
+    void report_progress(const QString& stage, double fraction);
     // Вершины только видимых ячеек: экспорт должен учитывать правки редактора.
     std::vector<float> visible_grid_vertices() const;
     bool has_fluids = false; // Показывает, загружены ли значения для раскраски ячеек.
@@ -95,6 +118,13 @@ private:
     QDoubleSpinBox* printVerticalSpin;
     QCheckBox* printLargestOnly;
     bool layer_pitch_user_set = false;
+
+    // Асинхронные операции: диалог прогресса, watcher и флаг отмены.
+    QProgressDialog* progressDialog = nullptr;
+    QFutureWatcher<PrintBuildOutcome>* printBuildWatcher = nullptr;
+    QFutureWatcher<CodeListOutcome>* codeWatcher = nullptr;
+    std::shared_ptr<std::atomic<bool>> operationCancel;
+    int pending_code = 5;
 
     QLabel* zScaleLabel;
     QLabel* filterLabel;

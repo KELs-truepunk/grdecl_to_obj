@@ -12,6 +12,13 @@ namespace GrdeclPlugin
     {
         private const string DllName = "grdecl_core.dll";
 
+        // Возвращает 0 для отмены. Вызывается из рабочего потока ядра.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate int ProgressCallback(
+            double progress,
+            [MarshalAs(UnmanagedType.LPStr)] string stage,
+            IntPtr userData);
+
         [StructLayout(LayoutKind.Sequential)]
         public struct PrintOptions
         {
@@ -20,7 +27,15 @@ namespace GrdeclPlugin
             public double pitch_mm;
             public double vertical_scale;
             public int largest_body_only;
+            public double layer_pitch_mm; // 0 — использовать pitch_mm
+            public IntPtr progress;       // указатель на ProgressCallback
+            public IntPtr user_data;
         }
+
+        /// <summary>
+        /// Отмена, пришедшая из grdecl_core через callback прогресса.
+        /// </summary>
+        public sealed class BuildCancelledException : OperationCanceledException { }
 
         [StructLayout(LayoutKind.Sequential)]
         public struct Mesh
@@ -65,13 +80,33 @@ namespace GrdeclPlugin
         /// Копирует меш в управляемую память и сразу освобождает буфер ядра.
         /// </summary>
         public static double[] BuildMesh(string deck, string property, string keyword,
-                                         PrintOptions options, out int triangles)
+                                         PrintOptions options, out int triangles,
+                                         ProgressCallback progress = null)
         {
+            if (progress != null)
+            {
+                options.progress = Marshal.GetFunctionPointerForDelegate(progress);
+                options.user_data = IntPtr.Zero;
+            }
             Mesh mesh;
-            if (grdecl_build_print_mesh(deck, property, keyword, ref options, out mesh) != 1)
+            int status;
+            try
+            {
+                status = grdecl_build_print_mesh(deck, property, keyword,
+                                                 ref options, out mesh);
+            }
+            finally
+            {
+                // Делегат должен жить, пока ядро держит указатель на него.
+                GC.KeepAlive(progress);
+            }
+            if (status != 1)
             {
                 triangles = 0;
-                throw new InvalidOperationException(LastError());
+                string error = LastError();
+                throw error == "cancelled"
+                    ? (Exception)new BuildCancelledException()
+                    : new InvalidOperationException(error);
             }
             try
             {
