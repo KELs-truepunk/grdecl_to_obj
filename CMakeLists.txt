@@ -41,10 +41,26 @@ vtk_module_autoinit(
     MODULES ${VTK_LIBRARIES}
 )
 
-# Тест корректности индексации ZCORN и геометрии corner-point.
+# Консольная проверка ядра без GUI.
+add_executable(grdecl_cli cli/grdecl_cli.cpp)
+target_link_libraries(grdecl_cli PRIVATE grdecl_core)
+set_target_properties(grdecl_cli PROPERTIES AUTOMOC OFF)
+
+# Тесты ядра.
 add_executable(test_zcorn tests/test_zcorn.cpp)
 target_link_libraries(test_zcorn PRIVATE grdecl_core)
 target_compile_definitions(test_zcorn PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 set_target_properties(test_zcorn PROPERTIES AUTOMOC OFF)
 
+add_executable(test_parser tests/test_parser.cpp)
+target_link_libraries(test_parser PRIVATE grdecl_core)
+target_compile_definitions(test_parser PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_target_properties(test_parser PROPERTIES AUTOMOC OFF)
+
 add_test(NAME zcorn COMMAND test_zcorn)
+add_test(NAME parser COMMAND test_parser)
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
+    add_test(NAME cli_ach COMMAND grdecl_cli "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
+    set_tests_properties(cli_ach PROPERTIES PASS_REGULAR_EXPRESSION "mesh: 466936 cells")
+endif()

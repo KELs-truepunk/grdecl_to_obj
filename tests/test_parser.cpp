@@ -1,0 +1,152 @@
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "parser/parser.hpp"
+
+#ifndef GRDECL_SOURCE_DIR
+#define GRDECL_SOURCE_DIR "."
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\n';
+        ++failures;
+    }
+}
+
+void check_equal(const std::vector<float>& actual,
+                 const std::vector<float>& expected,
+                 const std::string& message) {
+    if (actual.size() != expected.size()) {
+        std::cerr << "[FAIL] " << message << ": size=" << actual.size()
+                  << ", expected=" << expected.size() << '\n';
+        ++failures;
+        return;
+    }
+    for (size_t i = 0; i < actual.size(); ++i) {
+        if (std::abs(actual[i] - expected[i]) > 1e-5f) {
+            std::cerr << "[FAIL] " << message << " at " << i << ": actual="
+                      << actual[i] << ", expected=" << expected[i] << '\n';
+            ++failures;
+            return;
+        }
+    }
+}
+
+void write_file(const fs::path& path, const std::string& content) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out.is_open()) {
+        check(false, "cannot write " + path.string());
+        return;
+    }
+    out << content;
+}
+
+fs::path make_temp_dir() {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path dir = fs::temp_directory_path() /
+                         ("grdecl_parser_test_" + std::to_string(stamp));
+    fs::create_directories(dir);
+    return dir;
+}
+
+void test_synthetic_deck() {
+    const fs::path dir = make_temp_dir();
+    const fs::path deck = dir / "main.GRDECL";
+
+    write_file(deck,
+               "-- VALUES 99 99 /  must be ignored\n"
+               "SPECGRID 2 2 1 /\n"
+               "VALUES 3*7 2 /\n"
+               "DVALUES 1.5D+2 2d-1 /\n"
+               "INCLUDE 'inc_a.GRDECL'\n"
+               "VALUES 4 /\n"
+               "RLE_LAST 5 3* /\n"
+               "END\n");
+
+    write_file(dir / "inc_a.GRDECL",
+               "AVALUES 1 2 /\n"
+               "INCLUDE \"inc_b.GRDECL\"\n");
+
+    // Замыкание: inc_b подключает main обратно. Загрузка не должна зависнуть.
+    write_file(dir / "inc_b.GRDECL",
+               "BVALUES 8 /\n"
+               "INCLUDE 'main.GRDECL'\n");
+
+    Parser parser(deck.string());
+    check(parser.load(), "synthetic: load with nested INCLUDE and cycle");
+
+    const auto dims = parser.get_specgrid();
+    check_equal(std::vector<float>(dims.begin(), dims.end()), {2, 2, 1},
+                "synthetic: SPECGRID");
+
+    check_equal(parser.parse_keyword("VALUES"), {7, 7, 7, 2, 4},
+                "synthetic: RLE and repeated sections");
+    check_equal(parser.parse_keyword("DVALUES"), {150.0f, 0.2f},
+                "synthetic: D/d exponent");
+    check_equal(parser.parse_keyword("AVALUES"), {1, 2},
+                "synthetic: nested INCLUDE");
+    check_equal(parser.parse_keyword("BVALUES"), {8},
+                "synthetic: data before cyclic INCLUDE");
+    check_equal(parser.parse_keyword("avalues"), {1, 2},
+                "synthetic: case-insensitive keyword");
+    check_equal(parser.parse_keyword("RLE_LAST"), {5, 5, 5, 5},
+                "synthetic: n* repeats previous value");
+    check(parser.parse_keyword("MISSING").empty(),
+          "synthetic: missing keyword returns empty vector");
+
+    fs::remove_all(dir);
+}
+
+void test_ach_actnum() {
+    const fs::path deck =
+        fs::path(GRDECL_SOURCE_DIR) / "ach" / "ach.GRDECL";
+    if (!fs::exists(deck)) {
+        std::cout << "[SKIP] " << deck << " not found\n";
+        return;
+    }
+
+    Parser parser(deck.string());
+    if (!parser.load()) {
+        check(false, "ach: parser.load()");
+        return;
+    }
+
+    const auto actnum = parser.parse_keyword("ACTNUM");
+    check(actnum.size() == 174u * 240u * 34u, "ach: ACTNUM size after RLE");
+    if (actnum.size() == 174u * 240u * 34u) {
+        const size_t active = static_cast<size_t>(std::count_if(
+            actnum.begin(), actnum.end(),
+            [](float value) { return value >= 0.5f; }));
+        check(active == 466936, "ach: active cell count");
+        std::cout << "[INFO] ach: ACTNUM expanded to " << actnum.size()
+                  << " values, active=" << active << '\n';
+    }
+}
+
+} // namespace
+
+int main() {
+    test_synthetic_deck();
+    test_ach_actnum();
+
+    if (failures != 0) {
+        std::cerr << failures << " check(s) failed\n";
+        return 1;
+    }
+    std::cout << "All parser checks passed\n";
+    return 0;
+}

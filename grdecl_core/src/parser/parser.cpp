@@ -1,145 +1,238 @@
 #include "parser/parser.hpp"
-#include <fstream>
-#include <sstream>
-#include <iostream>
+
 #include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
-//пространство имен для работы с файлами
+#include <fstream>
+#include <iostream>
+#include <sstream>
+
 namespace fs = std::filesystem;
 
-/*запуск объекта парсера с указанием пути к файлу
-std::move() здесь перемещает объект, чтобы избежать лишнего копирования
-*/
-Parser::Parser(const std::string path) : file_path(std::move(path)) {}
+namespace {
 
-bool Parser::load(){
-    file_content.clear();
-    // Загружаем основной файл вместе с содержимым всех подключённых INCLUDE-файлов.
-    return read_file_and_resolve_includes(file_path, file_content);
+constexpr int kMaxIncludeDepth = 64;
+constexpr size_t kMaxValues = 50'000'000;
+
+std::string trim(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
 }
 
-// Рекурсивная функция для чтения файла и обработки INCLUDE
-bool Parser::read_file_and_resolve_includes(const std::string& current_path, std::string& out_content) {
-    std::ifstream file(current_path, std::ios::binary);
-    if (!file.is_open()) {
-        std::cerr << "Error: Could not open file " << current_path << std::endl;
-        return false;
-    }
+void strip_comment(std::string& line) {
+    const auto pos = line.find("--");
+    if (pos != std::string::npos) line.erase(pos);
+}
 
-    // Получаем директорию текущего файла, чтобы знать, где искать инклуды
-    fs::path current_dir = fs::path(current_path).parent_path();
-    std::string line;
-    while (std::getline(file, line)) {
-        // Ищем слово INCLUDE
-        size_t include_pos = line.find("INCLUDE");
-        
-        if (include_pos != std::string::npos) {
-            // Если нашли INCLUDE, читаем следующую строку, где будет имя файла
-            std::string include_line;
-            if (std::getline(file, include_line)) {
-                // Ищем кавычки
-                size_t start_quote = include_line.find_first_of("'\"");
-                size_t end_quote = include_line.find_last_of("'\"");
-                
-                if (start_quote != std::string::npos && end_quote != std::string::npos && end_quote > start_quote) {
-                    // Вырезаем имя файла без кавычек
-                    std::string inc_filename = include_line.substr(start_quote + 1, end_quote - start_quote - 1);
-                    
-                    // Формируем полный путь (папка главного файла + имя инклуда)
-                    fs::path inc_path = current_dir / inc_filename;
-                    
-                    // РЕКУРСИЯ: Читаем этот инклуд и дописываем в общий out_content
-                    if (!read_file_and_resolve_includes(inc_path.string(), out_content)) {
-                        std::cerr << "Warning: Failed to include file: " << inc_path << std::endl;
-                    }
-                }
-            }
-        } else {
-            // Если это не инклуд, просто добавляем строку в общий текст
-            out_content += line + "\n";
-        }
+bool iequals(const std::string& left, const std::string& right) {
+    if (left.size() != right.size()) return false;
+    for (size_t i = 0; i < left.size(); ++i) {
+        const unsigned char a = static_cast<unsigned char>(left[i]);
+        const unsigned char b = static_cast<unsigned char>(right[i]);
+        if (std::tolower(a) != std::tolower(b)) return false;
     }
     return true;
 }
 
-// Замени старые функции на эти:
+std::string extract_quoted(const std::string& text) {
+    const size_t begin = text.find_first_of("'\"");
+    if (begin == std::string::npos) return {};
+    const char quote = text[begin];
+    const size_t end = text.find(quote, begin + 1);
+    if (end == std::string::npos) return {};
+    return text.substr(begin + 1, end - begin - 1);
+}
+
+// ECLIPSE использует Fortran-экспоненту: 1.5D+2 == 1.5E+2.
+std::string normalize_exponent(std::string token) {
+    std::replace(token.begin(), token.end(), 'D', 'E');
+    std::replace(token.begin(), token.end(), 'd', 'e');
+    return token;
+}
+
+bool parse_float(const std::string& text, float& out) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    errno = 0;
+    const float value = std::strtof(text.c_str(), &end);
+    if (end != text.c_str() + text.size()) return false;
+    if (!std::isfinite(value)) return false;
+    out = value;
+    return true;
+}
+
+std::string path_key(const fs::path& path) {
+    std::error_code ec;
+    const fs::path absolute = fs::absolute(path, ec);
+    if (ec) return path.string();
+    return absolute.lexically_normal().string();
+}
+
+} // namespace
+
+Parser::Parser(const std::string& path) : file_path(path) {}
+
+bool Parser::load() {
+    file_content.clear();
+    std::set<std::string> visited;
+    return read_file_and_resolve_includes(file_path, file_content, visited, 0);
+}
+
+bool Parser::read_file_and_resolve_includes(const std::string& current_path,
+                                            std::string& out_content,
+                                            std::set<std::string>& visited,
+                                            int depth) {
+    if (depth > kMaxIncludeDepth) {
+        std::cerr << "Error: INCLUDE nesting too deep at " << current_path << '\n';
+        return false;
+    }
+
+    const fs::path path(current_path);
+    const std::string key = path_key(path);
+
+    if (visited.count(key) != 0) {
+        std::cerr << "Warning: skipping cyclic INCLUDE: " << current_path << '\n';
+        return true;
+    }
+    visited.insert(key);
+
+    std::ifstream file(current_path, std::ios::binary);
+    if (!file.is_open()) {
+        std::cerr << "Error: Could not open file " << current_path << '\n';
+        visited.erase(key);
+        return false;
+    }
+
+    const fs::path current_dir = path.parent_path();
+    std::string line;
+    while (std::getline(file, line)) {
+        strip_comment(line);
+        std::string content = trim(line);
+
+        if (content.empty()) continue;
+
+        std::istringstream tokens(content);
+        std::string first;
+        tokens >> first;
+
+        if (iequals(first, "INCLUDE")) {
+            std::string filename = extract_quoted(content);
+            if (filename.empty()) {
+                // Имя файла может быть на следующей строке.
+                if (std::getline(file, line)) {
+                    strip_comment(line);
+                    filename = extract_quoted(line);
+                }
+            }
+            if (filename.empty()) {
+                std::cerr << "Warning: malformed INCLUDE in " << current_path << '\n';
+                continue;
+            }
+
+            const fs::path include_path = current_dir / fs::path(filename);
+            if (!read_file_and_resolve_includes(include_path.string(), out_content,
+                                                visited, depth + 1)) {
+                std::cerr << "Warning: Failed to include file: " << include_path << '\n';
+            }
+            continue;
+        }
+
+        out_content += line + "\n";
+    }
+
+    visited.erase(key);
+    return true;
+}
+
+std::vector<std::string> Parser::keyword_tokens(const std::string& keyword) const {
+    std::vector<std::string> result;
+    std::istringstream lines(file_content);
+    std::string line;
+    bool in_section = false;
+
+    while (std::getline(lines, line)) {
+        std::istringstream stream(line);
+        std::string token;
+
+        if (!in_section) {
+            if (!(stream >> token)) continue;
+            if (!iequals(token, keyword)) continue;
+            in_section = true;
+        }
+
+        while (stream >> token) {
+            if (token == "/") {
+                in_section = false;
+                break;
+            }
+            if (token.rfind("--", 0) == 0) break;
+            result.push_back(token);
+        }
+    }
+    return result;
+}
 
 std::vector<int> Parser::get_specgrid() const {
-    // Ищем SPECGRID как отдельное слово
-    size_t pos = file_content.find("SPECGRID");
-    
-    while (pos != std::string::npos) {
-        // Проверяем, что до и после идут пробелы или переносы строк
-        bool valid_before = (pos == 0 || isspace(file_content[pos - 1]));
-        bool valid_after = (pos + 8 >= file_content.size() || isspace(file_content[pos + 8]));
-        
-        if (valid_before && valid_after) break; // Нашли нужное!
-        pos = file_content.find("SPECGRID", pos + 1); // Ищем дальше
-    }
-
-    if (pos == std::string::npos) return {}; 
-    
-    // После SPECGRID читаем три размера до завершающего слэша.
-    std::stringstream ss(file_content.substr(pos + 8)); 
-    std::string token;
     std::vector<int> dims;
-    
-    while (ss >> token) {
-        if (token == "/") break;
-        if (token.rfind("--", 0) == 0) continue; 
-
+    for (const std::string& token : keyword_tokens("SPECGRID")) {
+        if (dims.size() == 3) break;
         try {
-            dims.push_back(std::stoi(token)); 
-            if (dims.size() == 3) break; 
-        }   
-        catch(...){}
+            dims.push_back(std::stoi(normalize_exponent(token)));
+        } catch (...) {
+            // SPECGRID может содержать дополнительные нечисловые поля.
+        }
     }
-    return dims; 
+    return dims;
 }
 
 std::vector<float> Parser::parse_keyword(const std::string& keyword) const {
     std::vector<float> data;
-    
-    // Ищем ключевое слово, но проверяем, что это ОТДЕЛЬНОЕ слово
-    size_t pos = file_content.find(keyword);
-    while (pos != std::string::npos) {
-        bool valid_before = (pos == 0 || isspace(file_content[pos - 1]));
-        bool valid_after = (pos + keyword.length() >= file_content.size() || isspace(file_content[pos + keyword.length()]));
-        
-        if (valid_before && valid_after) break;
-        pos = file_content.find(keyword, pos + 1);
-    }
+    float previous = 0.0f;
+    bool have_previous = false;
 
-    if (pos == std::string::npos) return data; 
-    
-    // Читаем значения до слэша; запись вида «число*значение» раскрываем в отдельные элементы.
-    std::stringstream ss(file_content.substr(pos + keyword.length())); 
-    std::string token;
-    while (ss >> token){
-        if(token == "/") break; 
-        
-        if(token.rfind("--", 0) == 0){ 
-            std::string dummy;
-            std::getline(ss, dummy); 
+    for (const std::string& raw : keyword_tokens(keyword)) {
+        const std::string token = normalize_exponent(raw);
+        const size_t star = token.find('*');
+
+        if (star == std::string::npos) {
+            float value = 0.0f;
+            if (!parse_float(token, value)) continue;
+            if (data.size() >= kMaxValues) break;
+            data.push_back(value);
+            previous = value;
+            have_previous = true;
             continue;
         }
-        
-        size_t star_pos = token.find('*');
-        if(star_pos != std::string::npos){
-            try {
-                int cnt = std::stoi(token.substr(0, star_pos)); 
-                float val = std::stof(token.substr(star_pos + 1)); 
-                data.insert(data.end(), cnt, val); 
-            } catch(...) {}
-        }else{
-            try{
-                data.push_back(std::stof(token)); 
-            }
-            catch(...){
-                // Если встретили мусор (буквы), просто идем дальше
-                continue; 
-            }
+
+        int count = 0;
+        try {
+            count = std::stoi(token.substr(0, star));
+        } catch (...) {
+            continue;
         }
+        if (count <= 0) continue;
+
+        std::string value_token = token.substr(star + 1);
+        float value = previous;
+        if (!value_token.empty()) {
+            if (!parse_float(value_token, value)) continue;
+        } else if (!have_previous) {
+            continue;
+        }
+
+        if (count > static_cast<int>(kMaxValues - data.size())) {
+            std::cerr << "Warning: RLE limit reached in " << keyword << '\n';
+            break;
+        }
+        data.insert(data.end(), static_cast<size_t>(count), value);
+        previous = value;
+        have_previous = true;
     }
+
     return data;
 }
