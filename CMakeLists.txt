@@ -38,3 +38,18 @@ vtk_module_autoinit(
     TARGETS grdecl_viewer
     MODULES ${VTK_LIBRARIES}
 )
+
+# Тест корректности индексации ZCORN и геометрии corner-point.
+enable_testing()
+
+add_executable(test_zcorn
+    tests/test_zcorn.cpp
+    src/grid_builder/grid_builder.cpp
+    src/parser/parser.cpp
+)
+
+target_include_directories(test_zcorn PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(test_zcorn PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_target_properties(test_zcorn PROPERTIES AUTOMOC OFF)
+
+add_test(NAME zcorn COMMAND test_zcorn)
