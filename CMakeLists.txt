@@ -7,29 +7,31 @@ set(CMAKE_AUTOMOC ON) # Автоматическая обработка сигн
 
 # Ищем библиотеки
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
-find_package(VTK REQUIRED COMPONENTS 
-    CommonCore 
-    CommonDataModel 
-    RenderingCore 
-    RenderingOpenGL2 
-    InteractionStyle 
+find_package(VTK REQUIRED COMPONENTS
+    CommonCore
+    CommonDataModel
+    RenderingCore
+    RenderingOpenGL2
+    InteractionStyle
     GUISupportQt
 )
 
-# Подключаем наш src
-include_directories(${CMAKE_SOURCE_DIR}/src)
+enable_testing()
 
-# Собираем все cpp файлы из src
-file(GLOB_RECURSE SRC_FILES "${CMAKE_SOURCE_DIR}/src/*.cpp")
+# Ядро без Qt/VTK: парсер, геометрия, экспортёры.
+add_subdirectory(grdecl_core)
 
-add_executable(grdecl_viewer 
-    main.cpp 
-    ${SRC_FILES}
+# GUI на Qt6 + VTK.
+add_executable(grdecl_viewer
+    main.cpp
+    src/main_window/main_window.cpp
 )
 
-# Линкуем Qt и VTK
-target_link_libraries(grdecl_viewer PRIVATE 
-    Qt6::Widgets 
+target_include_directories(grdecl_viewer PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
+target_link_libraries(grdecl_viewer PRIVATE
+    grdecl_core
+    Qt6::Widgets
     ${VTK_LIBRARIES}
 )
 
@@ -40,15 +42,8 @@ vtk_module_autoinit(
 )
 
 # Тест корректности индексации ZCORN и геометрии corner-point.
-enable_testing()
-
-add_executable(test_zcorn
-    tests/test_zcorn.cpp
-    src/grid_builder/grid_builder.cpp
-    src/parser/parser.cpp
-)
-
-target_include_directories(test_zcorn PRIVATE ${CMAKE_SOURCE_DIR}/src)
+add_executable(test_zcorn tests/test_zcorn.cpp)
+target_link_libraries(test_zcorn PRIVATE grdecl_core)
 target_compile_definitions(test_zcorn PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 set_target_properties(test_zcorn PROPERTIES AUTOMOC OFF)
 

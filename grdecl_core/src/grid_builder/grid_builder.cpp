@@ -2,7 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
-#include "grid_builder.hpp"
+#include "grid_builder/grid_builder.hpp"
 
 // Точка сетки и вертикальный пиллар, соединяющий верхнюю и нижнюю границы.
 struct Point3D {float x, y, z;};

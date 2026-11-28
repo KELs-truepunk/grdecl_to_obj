@@ -1,4 +1,4 @@
-#include "obj_exporter.hpp"
+#include "obj_exporter/obj_exporter.hpp"
 #include <iostream>
 #include <fstream>
 
