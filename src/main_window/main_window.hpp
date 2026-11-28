@@ -4,10 +4,13 @@
 #include <vtkRenderer.h>
 #include <QVTKOpenGLNativeWidget.h>
 #include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QLabel>
 #include <QComboBox>
 #include <QCheckBox>
 #include <vector>
+
+#include "editor/mesh_editor.hpp"
 
 // Главное окно: загрузка модели и параметров, настройка масштаба, просмотр и экспорт.
 class MainWindow : public QMainWindow {
@@ -30,10 +33,26 @@ private slots:
     void export_ply();
     void export_vtk();
     void export_vtu();
+    // Редактор работает и с обычной сеткой, и с печатным мешем.
+    void editor_undo();
+    void editor_redo();
+    void editor_reset();
+    void editor_translate();
+    void editor_rotate();
+    void editor_place_on_table();
+    void editor_center_xy();
+    void editor_clip();
+    void editor_keep_largest();
+    void editor_remove_small();
 
 private:
     void setup_ui();
     void show_welcome_box();
+    void render_grid_state(const grdecl_editor::GridState& state,
+                           size_t shown_cells);
+    void render_print_state(const grdecl_editor::PrintState& state);
+    void render_editor_state();
+    void refresh_status_after_edit();
     bool has_fluids = false; // Показывает, загружены ли значения для раскраски ячеек.
     std::vector<int> current_dims; // Размеры сетки по осям X, Y и Z.
     std::vector<float> current_coords; // Координаты концов пилларов из COORD.
@@ -47,6 +66,11 @@ private:
     QDoubleSpinBox* printPitchSpin;
     QDoubleSpinBox* printVerticalSpin;
     QCheckBox* printLargestOnly;
+    grdecl_editor::MeshEditor editor; // Редактируемое состояние текущей модели.
+    QDoubleSpinBox* editShiftSpin;
+    QDoubleSpinBox* editClipSpin;
+    QSpinBox* editMinPartSpin;
+    QLabel* editStatusLabel;
 
     // Виджеты и компоненты VTK, которые обновляются при перестроении сцены.
     QVTKOpenGLNativeWidget* vtkWidget;

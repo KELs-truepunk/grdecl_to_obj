@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    Petrel 2018 / Ocean 2018: x64, .NET Framework.
+    Точные версии Ocean DLL и путь к SDK нужно уточнить на Windows VM.
+    Без OCEAN_SDK собирается standalone-харнесс для проверки панели.
+  -->
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>GrdeclPlugin</RootNamespace>
+    <AssemblyName>GrdeclPlugin</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <DefineConstants>TRACE;DEBUG</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <DefineConstants>TRACE</DefineConstants>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <!-- Раскомментируйте после установки Ocean SDK 2018. -->
+  <!--
+  <PropertyGroup Condition=" '$(OceanSdk)' != '' ">
+    <DefineConstants>$(DefineConstants);OCEAN_SDK</DefineConstants>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  -->
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+  <!--
+  <ItemGroup Condition=" '$(OceanSdk)' != '' ">
+    <Reference Include="Petrel.GuiFramework"><HintPath>$(OceanSdk)\Petrel.GuiFramework.dll</HintPath></Reference>
+    <Reference Include="Petrel.Core"><HintPath>$(OceanSdk)\Petrel.Core.dll</HintPath></Reference>
+    <Reference Include="Ocean.Core"><HintPath>$(OceanSdk)\Ocean.Core.dll</HintPath></Reference>
+  </ItemGroup>
+  -->
+  <ItemGroup>
+    <Compile Include="NativeCore.cs" />
+    <Compile Include="MeshPreview.cs" />
+    <Compile Include="GrdeclPanel.cs" />
+    <Compile Include="GrdeclModule.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

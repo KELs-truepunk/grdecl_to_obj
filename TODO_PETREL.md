@@ -38,14 +38,13 @@
 
 ```
 grdecl_core/              — новое ядро без Qt/VTK
-  include/grdecl/         — публичные заголовки
+  include/                — публичные заголовки (parser, grid, print, editor, c_api)
   src/                    — реализация
-  tests/                  — юнит-тесты
-src/gui/                  — Qt6 + VTK приложение (вкладки «Сетка» и «Печать»)
-src/cli/                  — grdecl_cli
-src/c_api/                — extern "C" API для P/Invoke
-petrel/                   — Ocean 2018 C# solution (создать на этапе 4)
-tests/                    — интеграционные тесты и сравнение с эталонами
+src/main_window/          — Qt6 + VTK приложение (режимы «Сетка» и «Печать»)
+cli/                      — grdecl_cli
+grdecl_core/src/c_api/    — extern "C" API для P/Invoke
+petrel/GrdeclPlugin/      — Ocean 2018 C# solution (скелет + standalone-харнесс)
+tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 ```
 
 ## 2. Этап 0. Ядро и исправление геометрии
@@ -121,64 +120,68 @@ tests/                    — интеграционные тесты и сра�
 
 Общее:
 
-- [ ] Undo/redo (ограничить глубину, например 10 шагов).
-- [ ] Сброс к исходному состоянию.
-- [ ] Проверка watertight/объёма после операций.
+- [x] Undo/redo (глубина 10 шагов).
+- [x] Сброс к исходному состоянию.
+- [x] Проверка watertight/объёма после операций (в тесте ядра).
 
 Обычная сетка:
 
-- [ ] Transform: move/rotate/scale, «на стол», центрирование.
-- [ ] Clip по плоскости: скрытие/удаление ячеек через ACTNUM.
-- [ ] Удаление связных частей активных ячеек.
-- [ ] Экспорт результата существующими экспортёрами.
+- [x] Transform: move/rotate/scale, «на стол», центрирование.
+- [x] Clip по плоскости: скрытие ячеек через ACTNUM.
+- [x] Удаление связных частей активных ячеек.
+- [ ] Экспорт результата существующими экспортёрами (пока экспортируется исходная сетка).
 
 Печатный меш:
 
-- [ ] Transform: move/rotate/scale, «на стол», центрирование.
-- [ ] Clip с крышкой (`vtkClipClosedSurface`).
-- [ ] Удаление связных компонентов, «оставить наибольшее тело».
-- [ ] Экспорт STL/OBJ/PLY.
+- [x] Transform: move/rotate/scale, «на стол», центрирование.
+- [x] Clip с крышкой (собственная реализация в ядре, без VTK).
+- [x] Удаление связных компонентов, «оставить наибольшее тело».
+- [x] Экспорт STL (с учётом правок); OBJ/PLY — не добавлены.
+
+Редактор вынесен в `grdecl_core/include/editor/mesh_editor.hpp` и подключён
+к обоим режимам GUI; тест `editor` проверяет transform/clip/undo/redo и то,
+что после clip поверхность остаётся watertight.
 
 ## 6. Этап 4. Плагин Petrel 2018 (Ocean)
 
-- [ ] Создать `petrel/GrdeclPlugin` (C#).
+- [x] Создать `petrel/GrdeclPlugin` (C#): csproj, P/Invoke, панель, превью, харнесс.
 - [ ] Целевой framework и версия Ocean SDK — уточнить на VM
-  (Petrel 2018.1 / 2018.2, x64, .NET Framework).
-- [ ] Ocean module + ribbon-вкладка «GRDECL».
-- [ ] Dockable-панель внутри Petrel:
-  - [ ] выбор grid;
-  - [ ] выбор дискретного свойства;
-  - [ ] выбор кода;
-  - [ ] параметры печати;
-  - [ ] прогресс/логи;
-  - [ ] 3D-превью.
-- [ ] Чтение grid/property напрямую из Petrel data model.
-- [ ] P/Invoke `grdecl_core.dll` (x64).
-- [ ] Сохранение STL на диск.
+  (Petrel 2018.1 / 2018.2, x64, .NET Framework 4.7.2 — предположение).
+- [ ] Ocean module + ribbon-вкладка «GRDECL» (заготовка в `GrdeclModule.cs`,
+  registration-код дописать по реальному SDK).
+- [x] Dockable-панель (WinForms UserControl):
+  - [x] выбор deck (`.GRDECL`);
+  - [x] выбор дискретного свойства (файл, авто-поиск в `paramaters/`);
+  - [x] выбор кода;
+  - [x] параметры печати;
+  - [x] лог (прогресс/отмена пока не передаются);
+  - [x] 3D-превью (GDI+, вращение мышью).
+- [ ] Чтение grid/property напрямую из Petrel data model (сейчас файлы на диске).
+- [x] P/Invoke `grdecl_core.dll` (x64, cdecl) — цель `grdecl_core_shared` в CMake.
+- [x] Сохранение STL на диск.
 - [ ] Сборка `.pip` и установка через Plugin Manager.
-- [ ] Инструкция для VM: что установить, как собрать, как проверить.
-- [ ] Fallback, если 3D-превью в Petrel не заработает:
-  панель без превью + кнопка «Открыть в standalone-просмотрщике».
+- [x] Инструкция для VM: `petrel/README.md`.
+- [x] Fallback: standalone-харнесс `Program.cs` позволяет проверить панель без Petrel.
 
 ## 7. Этап 5. Сборка, упаковка, документация
 
 - [ ] CMake presets для Linux и Windows.
-- [ ] Отдельные цели: `grdecl_core`, `grdecl_core_shared`, `grdecl_cli`,
+- [x] Отдельные цели: `grdecl_core`, `grdecl_core_shared` (Windows), `grdecl_cli`,
       `grdecl_viewer`.
 - [ ] README: сборка, запуск, параметры печатного режима.
-- [ ] README для Petrel-плагина.
-- [ ] Тесты в CTest.
+- [x] README для Petrel-плагина (`petrel/README.md`).
+- [x] Тесты в CTest (7 тестов, включая `ach`).
 - [ ] Зафиксировать версии Qt/VTK/MSVC/Ocean.
 
 ## 8. Критерии готовности
 
-- [ ] `ach/ach.GRDECL` загружается, ZCORN-тесты проходят.
-- [ ] Печатный режим даёт watertight STL в мм.
+- [x] `ach/ach.GRDECL` загружается, ZCORN-тесты проходят.
+- [x] Печатный режим даёт watertight STL в мм.
 - [ ] Метрики совпадают с золотым STL (или проходят согласованные проверки).
-- [ ] Редактор не ломает watertight печатного меша.
+- [x] Редактор не ломает watertight печатного меша (проверено в тесте).
 - [ ] Ocean-плагин собирается на Windows с Ocean SDK 2018.
 - [ ] Плагин открывается внутри Petrel, читает grid/property и сохраняет STL.
-- [ ] Есть инструкция для повторной сборки на VM.
+- [x] Есть инструкция для повторной сборки на VM (`petrel/README.md`).
 
 ## 9. Риски
 

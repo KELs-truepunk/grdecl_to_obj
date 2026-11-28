@@ -6,6 +6,7 @@
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QGroupBox>
 #include <iostream>
 
 #include "parser/parser.hpp"
@@ -105,7 +106,74 @@ void MainWindow::setup_ui() {
     filterCombo->addItem("Только коллектор (FLUIDS=5)");
     connect(filterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::refresh_3d_view);
     sidebarLayout->addWidget(filterCombo);
-    
+
+    // Редактор доступен и для обычной сетки, и для печатного тела.
+    QGroupBox* editorBox = new QGroupBox("Редактор модели", sidebar);
+    QVBoxLayout* editLayout = new QVBoxLayout(editorBox);
+
+    QWidget* undoRow = new QWidget(editorBox);
+    QHBoxLayout* undoRowLayout = new QHBoxLayout(undoRow);
+    QPushButton* btnUndo = new QPushButton("Undo", undoRow);
+    QPushButton* btnRedo = new QPushButton("Redo", undoRow);
+    QPushButton* btnReset = new QPushButton("Сброс", undoRow);
+    connect(btnUndo, &QPushButton::clicked, this, &MainWindow::editor_undo);
+    connect(btnRedo, &QPushButton::clicked, this, &MainWindow::editor_redo);
+    connect(btnReset, &QPushButton::clicked, this, &MainWindow::editor_reset);
+    undoRowLayout->addWidget(btnUndo);
+    undoRowLayout->addWidget(btnRedo);
+    undoRowLayout->addWidget(btnReset);
+    editLayout->addWidget(undoRow);
+
+    editLayout->addWidget(new QLabel("Сдвиг по Z (ед. модели / мм):", editorBox));
+    editShiftSpin = new QDoubleSpinBox(editorBox);
+    editShiftSpin->setRange(-1e6, 1e6);
+    editShiftSpin->setDecimals(2);
+    editLayout->addWidget(editShiftSpin);
+    QPushButton* btnShift = new QPushButton("Применить сдвиг", editorBox);
+    connect(btnShift, &QPushButton::clicked, this, &MainWindow::editor_translate);
+    editLayout->addWidget(btnShift);
+
+    QPushButton* btnRotate = new QPushButton("Повернуть 90° вокруг Z", editorBox);
+    connect(btnRotate, &QPushButton::clicked, this, &MainWindow::editor_rotate);
+    editLayout->addWidget(btnRotate);
+
+    QWidget* placeRow = new QWidget(editorBox);
+    QHBoxLayout* placeRowLayout = new QHBoxLayout(placeRow);
+    QPushButton* btnTable = new QPushButton("На стол", placeRow);
+    QPushButton* btnCenter = new QPushButton("Центр XY", placeRow);
+    connect(btnTable, &QPushButton::clicked, this, &MainWindow::editor_place_on_table);
+    connect(btnCenter, &QPushButton::clicked, this, &MainWindow::editor_center_xy);
+    placeRowLayout->addWidget(btnTable);
+    placeRowLayout->addWidget(btnCenter);
+    editLayout->addWidget(placeRow);
+
+    editLayout->addWidget(new QLabel("Отсечь полупространство Z <=:", editorBox));
+    editClipSpin = new QDoubleSpinBox(editorBox);
+    editClipSpin->setRange(-1e6, 1e6);
+    editClipSpin->setDecimals(2);
+    editLayout->addWidget(editClipSpin);
+    QPushButton* btnClip = new QPushButton("Отсечь", editorBox);
+    connect(btnClip, &QPushButton::clicked, this, &MainWindow::editor_clip);
+    editLayout->addWidget(btnClip);
+
+    QPushButton* btnLargest = new QPushButton("Оставить largest тело", editorBox);
+    connect(btnLargest, &QPushButton::clicked, this, &MainWindow::editor_keep_largest);
+    editLayout->addWidget(btnLargest);
+
+    editLayout->addWidget(new QLabel("Удалить тела меньше (ячеек/треуг.):", editorBox));
+    editMinPartSpin = new QSpinBox(editorBox);
+    editMinPartSpin->setRange(1, 100000000);
+    editMinPartSpin->setValue(100);
+    editLayout->addWidget(editMinPartSpin);
+    QPushButton* btnRemoveSmall = new QPushButton("Удалить мелкие", editorBox);
+    connect(btnRemoveSmall, &QPushButton::clicked, this, &MainWindow::editor_remove_small);
+    editLayout->addWidget(btnRemoveSmall);
+
+    editStatusLabel = new QLabel("Редактор: модель не загружена", editorBox);
+    editStatusLabel->setWordWrap(true);
+    editLayout->addWidget(editStatusLabel);
+    sidebarLayout->addWidget(editorBox);
+
     QPushButton* btnExport = new QPushButton("Экспорт в .OBJ", sidebar);
     connect(btnExport, &QPushButton::clicked, this, &MainWindow::export_obj);
     sidebarLayout->addWidget(btnExport);
@@ -234,43 +302,12 @@ void MainWindow::open_print_dialog() {
         return;
     }
 
-    // Поверхность состоит только из треугольников, поэтому VTK получает
-    // готовый vtkPolyData, а не сетку гексаэдров.
-    vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
-    vtkSmartPointer<vtkCellArray> triangles = vtkSmartPointer<vtkCellArray>::New();
-    for (size_t i = 0; i + 8 < result.vertices.size(); i += 9) {
-        const vtkIdType ids[3] = {
-            points->InsertNextPoint(result.vertices[i + 0],
-                                    result.vertices[i + 1],
-                                    result.vertices[i + 2]),
-            points->InsertNextPoint(result.vertices[i + 3],
-                                    result.vertices[i + 4],
-                                    result.vertices[i + 5]),
-            points->InsertNextPoint(result.vertices[i + 6],
-                                    result.vertices[i + 7],
-                                    result.vertices[i + 8])
-        };
-        triangles->InsertNextCell(3, ids);
-    }
-
-    vtkSmartPointer<vtkPolyData> surface = vtkSmartPointer<vtkPolyData>::New();
-    surface->SetPoints(points);
-    surface->SetPolys(triangles);
-
-    vtkSmartPointer<vtkPolyDataMapper> mapper =
-        vtkSmartPointer<vtkPolyDataMapper>::New();
-    mapper->SetInputData(surface);
-    vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
-    actor->SetMapper(mapper);
-    actor->GetProperty()->SetColor(0.95, 0.65, 0.2);
-
-    renderer->RemoveAllViewProps();
-    renderer->AddActor(actor);
-    renderer->ResetCamera();
-    vtkWidget->renderWindow()->Render();
-
     has_print_mesh = true;
     print_vertices = result.vertices;
+    editor.set_print(grdecl_editor::PrintState{result.vertices});
+    render_print_state(editor.print());
+    editStatusLabel->setText(QString("Редактор: печать, %1 треугольников")
+                                 .arg(result.triangles));
     statusLabel->setText(QString("Печатное тело\nКод FLUIDS: %1\nКлеток: %2\n"
                                  "Треугольников: %3\nСетка: %4x%5x%6")
         .arg(code)
@@ -294,7 +331,9 @@ void MainWindow::export_print_stl() {
         this, "Сохранить печатное тело в STL", "", "STL (*.stl);;All Files (*)");
     if (path.isEmpty()) return;
 
-    const grdecl_print::TriangleMesh mesh{print_vertices};
+    const auto& triangles = editor.kind() == grdecl_editor::MeshEditor::Kind::Print
+                                ? editor.print().triangles : print_vertices;
+    const grdecl_print::TriangleMesh mesh{triangles};
     if (grdecl_print::write_binary_stl(path.toStdString(), mesh)) {
         QMessageBox::information(this, "Успех", "STL для печати сохранён.");
     } else {
@@ -309,84 +348,109 @@ void MainWindow::refresh_3d_view() {
     if (current_dims.empty()) return;
 
     float zVal = zScaleSpin->value();
-        // Копируем оригинальный ACTNUM
+
+    // Копируем оригинальный ACTNUM и применяем фильтр коллектора.
     std::vector<float> filtered_actnum = current_actnum;
-    
-    // Применяем фильтр
     if (filterCombo->currentIndex() == 1 && has_fluids && !current_fluids.empty()) {
         for (size_t i = 0; i < filtered_actnum.size(); ++i) {
             if (i < current_fluids.size() && current_fluids[i] != 5.0f) {
-                filtered_actnum[i] = 0.0f; // Гасим воду
+                filtered_actnum[i] = 0.0f;
             }
         }
     }
 
-    // И передаем filtered_actnum вместо current_actnum:
-    auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords, current_zcorn, filtered_actnum, current_fluids, zVal);
-    
+    auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords,
+                                             current_zcorn, filtered_actnum,
+                                             current_fluids, zVal);
     if (mesh.vertices.empty()) {
         QMessageBox::warning(this, "Внимание", "Сетка пуста.");
         return;
     }
 
-    size_t num_cells = mesh.vertices.size() / 24;
+    grdecl_editor::GridState state;
+    state.dims = current_dims;
+    state.vertices = mesh.vertices;
+    state.scalars = mesh.scalars;
+    const size_t total_cells = static_cast<size_t>(current_dims[0]) *
+                               current_dims[1] * current_dims[2];
+    state.active.assign(total_cells, 1);
+    for (size_t c = 0; c < total_cells; ++c) {
+        if (c < filtered_actnum.size() && filtered_actnum[c] < 0.5f) {
+            state.active[c] = 0;
+        }
+    }
+    // GridBuilder обходит ячейки в порядке k, j, i — сохраняем это соответствие,
+    // чтобы редактор мог работать с полной сеткой, а рендер — с упакованными вершинами.
+    for (int k = 0; k < current_dims[2]; ++k) {
+        for (int j = 0; j < current_dims[1]; ++j) {
+            for (int i = 0; i < current_dims[0]; ++i) {
+                const size_t cell = (static_cast<size_t>(k) * current_dims[1] + j) *
+                                    current_dims[0] + i;
+                if (cell < state.active.size() && state.active[cell] != 0) {
+                    state.cell_indices.push_back(cell);
+                }
+            }
+        }
+    }
 
+    editor.set_grid(state);
+    render_grid_state(editor.grid(), state.cell_indices.size());
+    editStatusLabel->setText(QString("Редактор: сетка, %1 ячеек")
+                                 .arg(state.cell_indices.size()));
+}
+
+void MainWindow::render_grid_state(const grdecl_editor::GridState& state,
+                                   size_t shown_cells) {
     // VTK получает плоский список координат и связывает каждые восемь точек в ячейку.
     vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
-    points->SetNumberOfPoints(mesh.vertices.size() / 3);
-
-    for (size_t i = 0; i < mesh.vertices.size(); i += 3) {
-        points->SetPoint(i / 3, mesh.vertices[i], mesh.vertices[i + 1], mesh.vertices[i + 2]);
+    points->SetNumberOfPoints(state.vertices.size() / 3);
+    for (size_t i = 0; i < state.vertices.size(); i += 3) {
+        points->SetPoint(i / 3, state.vertices[i], state.vertices[i + 1],
+                         state.vertices[i + 2]);
     }
 
     vtkSmartPointer<vtkUnstructuredGrid> grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
     grid->SetPoints(points);
 
-    for (size_t c = 0; c < num_cells; ++c) {
-        vtkSmartPointer<vtkHexahedron> hex = vtkSmartPointer<vtkHexahedron>::New();
-        size_t base = c * 8;
-        for (int v = 0; v < 8; ++v) {
-            hex->GetPointIds()->SetId(v, base + v);
-        }
-        grid->InsertNextCell(hex->GetCellType(), hex->GetPointIds());
-    }
-
-    // Значения свойств прикрепляются к ячейкам и затем используются для их раскраски.
     vtkSmartPointer<vtkFloatArray> scalars = vtkSmartPointer<vtkFloatArray>::New();
     scalars->SetName("Fluids");
-    for (float val : mesh.scalars) {
-        scalars->InsertNextValue(val);
+
+    const size_t blocks = state.vertices.size() / 24;
+    size_t active_blocks = 0;
+    for (size_t block = 0; block < blocks; ++block) {
+        const size_t cell = block < state.cell_indices.size()
+                                ? state.cell_indices[block] : block;
+        if (cell < state.active.size() && state.active[cell] == 0) continue;
+        ++active_blocks;
+
+        vtkSmartPointer<vtkHexahedron> hex = vtkSmartPointer<vtkHexahedron>::New();
+        const size_t base = block * 8;
+        for (int v = 0; v < 8; ++v) {
+            hex->GetPointIds()->SetId(v, static_cast<vtkIdType>(base + v));
+        }
+        grid->InsertNextCell(hex->GetCellType(), hex->GetPointIds());
+        if (block < state.scalars.size()) scalars->InsertNextValue(state.scalars[block]);
     }
     grid->GetCellData()->SetScalars(scalars);
 
-    // Маппер связывает данные сетки с отображением, а актор добавляет модель в сцену.
     vtkSmartPointer<vtkDataSetMapper> mapper = vtkSmartPointer<vtkDataSetMapper>::New();
     mapper->SetInputData(grid);
-    
-    if (has_fluids && !mesh.scalars.empty()) {
-        // Если свойства загружены, переводим их значения в цвета по заданной палитре.
-        mapper->ScalarVisibilityOn(); 
+    if (has_fluids && active_blocks > 0) {
+        mapper->ScalarVisibilityOn();
         mapper->SetScalarModeToUseCellData();
         mapper->SetColorModeToMapScalars();
-
-        // Контрольные точки задают цвета для характерных значений свойства.
-        vtkSmartPointer<vtkColorTransferFunction> lut = vtkSmartPointer<vtkColorTransferFunction>::New();
-        lut->AddRGBPoint(0.0, 0.8, 0.8, 0.8); // 0 = Светло-серый (Вода/Пустая порода)
-        lut->AddRGBPoint(5.0, 0.9, 0.4, 0.1); // 5 = Оранжевый (Нефть/Коллектор)
+        vtkSmartPointer<vtkColorTransferFunction> lut =
+            vtkSmartPointer<vtkColorTransferFunction>::New();
+        lut->AddRGBPoint(0.0, 0.8, 0.8, 0.8);
+        lut->AddRGBPoint(5.0, 0.9, 0.4, 0.1);
         mapper->SetLookupTable(lut);
     } else {
-        // Без параметров ячейки отображаются одним базовым цветом.
         mapper->ScalarVisibilityOff();
     }
 
     vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
     actor->SetMapper(mapper);
-    
-    if (!has_fluids) {
-        actor->GetProperty()->SetColor(0.5, 0.8, 1.0); // Светло-голубой
-    }
-    
-    // Контуры помогают видеть границы ячеек даже при плотном расположении сетки.
+    if (!has_fluids) actor->GetProperty()->SetColor(0.5, 0.8, 1.0);
     actor->GetProperty()->EdgeVisibilityOn();
     actor->GetProperty()->SetEdgeColor(0.2, 0.2, 0.2);
     actor->GetProperty()->SetLineWidth(0.5);
@@ -394,13 +458,72 @@ void MainWindow::refresh_3d_view() {
     renderer->RemoveAllViewProps();
     renderer->AddActor(actor);
     renderer->ResetCamera();
-
-    // Показываем основные параметры модели рядом с кнопками управления.
-    statusLabel->setText(QString("Grid: %1x%2x%3\nCells: %4\nZ-Scale: %5")
-        .arg(current_dims[0]).arg(current_dims[1]).arg(current_dims[2])
-        .arg(num_cells).arg(zVal));
-        
     vtkWidget->renderWindow()->Render();
+
+    statusLabel->setText(QString("Grid: %1x%2x%3\nCells: %4\nZ-Scale: %5")
+        .arg(state.dims.size() > 0 ? state.dims[0] : 0)
+        .arg(state.dims.size() > 1 ? state.dims[1] : 0)
+        .arg(state.dims.size() > 2 ? state.dims[2] : 0)
+        .arg(shown_cells).arg(zScaleSpin->value()));
+}
+
+void MainWindow::render_print_state(const grdecl_editor::PrintState& state) {
+    vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
+    vtkSmartPointer<vtkCellArray> triangles = vtkSmartPointer<vtkCellArray>::New();
+    for (size_t i = 0; i + 8 < state.triangles.size(); i += 9) {
+        const vtkIdType ids[3] = {
+            points->InsertNextPoint(state.triangles[i + 0], state.triangles[i + 1],
+                                    state.triangles[i + 2]),
+            points->InsertNextPoint(state.triangles[i + 3], state.triangles[i + 4],
+                                    state.triangles[i + 5]),
+            points->InsertNextPoint(state.triangles[i + 6], state.triangles[i + 7],
+                                    state.triangles[i + 8])
+        };
+        triangles->InsertNextCell(3, ids);
+    }
+
+    vtkSmartPointer<vtkPolyData> surface = vtkSmartPointer<vtkPolyData>::New();
+    surface->SetPoints(points);
+    surface->SetPolys(triangles);
+    vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    mapper->SetInputData(surface);
+    vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
+    actor->SetMapper(mapper);
+    actor->GetProperty()->SetColor(0.95, 0.65, 0.2);
+
+    renderer->RemoveAllViewProps();
+    renderer->AddActor(actor);
+    renderer->ResetCamera();
+    vtkWidget->renderWindow()->Render();
+}
+
+void MainWindow::render_editor_state() {
+    if (editor.kind() == grdecl_editor::MeshEditor::Kind::Grid) {
+        size_t shown = 0;
+        const auto& state = editor.grid();
+        for (size_t cell : state.cell_indices) {
+            if (cell < state.active.size() && state.active[cell] != 0) ++shown;
+        }
+        render_grid_state(state, shown);
+    } else if (editor.kind() == grdecl_editor::MeshEditor::Kind::Print) {
+        render_print_state(editor.print());
+    }
+}
+
+void MainWindow::refresh_status_after_edit() {
+    if (editor.kind() == grdecl_editor::MeshEditor::Kind::Grid) {
+        size_t shown = 0;
+        const auto& state = editor.grid();
+        for (size_t cell : state.cell_indices) {
+            if (cell < state.active.size() && state.active[cell] != 0) ++shown;
+        }
+        editStatusLabel->setText(QString("Редактор: сетка, %1 ячеек\nUndo: %2  Redo: %3")
+            .arg(shown).arg(editor.can_undo()).arg(editor.can_redo()));
+    } else if (editor.kind() == grdecl_editor::MeshEditor::Kind::Print) {
+        editStatusLabel->setText(QString("Редактор: печать, %1 треугольников\nUndo: %2  Redo: %3")
+            .arg(editor.print().triangles.size() / 9)
+            .arg(editor.can_undo()).arg(editor.can_redo()));
+    }
 }
 
 void MainWindow::open_parameters_dialog() {
@@ -551,4 +674,104 @@ void MainWindow::export_vtu() {
     } catch (const std::exception& e) {
         QMessageBox::critical(this, "Ошибка", e.what());
     }
+}
+
+namespace {
+
+void warn_no_model(QWidget* parent) {
+    QMessageBox::warning(parent, "Редактор",
+                         "Сначала откройте сетку или импортируйте модель для печати.");
+}
+
+} // namespace
+
+void MainWindow::editor_undo() {
+    if (!editor.undo()) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_redo() {
+    if (!editor.redo()) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_reset() {
+    if (editor.kind() == grdecl_editor::MeshEditor::Kind::None) {
+        warn_no_model(this);
+        return;
+    }
+    editor.reset();
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_translate() {
+    if (!editor.translate(0.0, 0.0, editShiftSpin->value())) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_rotate() {
+    if (!editor.rotate(2, 90.0)) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_place_on_table() {
+    if (!editor.place_on_table()) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_center_xy() {
+    if (!editor.center_xy()) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_clip() {
+    if (!editor.clip({0.0, 0.0, 1.0, editClipSpin->value()})) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_keep_largest() {
+    if (!editor.keep_largest_component()) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_remove_small() {
+    if (!editor.remove_small_components(static_cast<size_t>(editMinPartSpin->value()))) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
 }

@@ -21,6 +21,23 @@ enable_testing()
 # Ядро без Qt/VTK: парсер, геометрия, экспортёры.
 add_subdirectory(grdecl_core)
 
+# DLL с плоским C API для P/Invoke из Ocean-плагина Petrel (только Windows).
+if(WIN32)
+    add_library(grdecl_core_shared SHARED
+        $<TARGET_OBJECTS:grdecl_core_objects>
+        grdecl_core/src/c_api/grdecl_c_api.cpp
+    )
+    target_include_directories(grdecl_core_shared PUBLIC
+        ${CMAKE_SOURCE_DIR}/grdecl_core/include
+    )
+    target_compile_features(grdecl_core_shared PUBLIC cxx_std_17)
+    target_compile_definitions(grdecl_core_shared PRIVATE GRDECL_CORE_SHARED)
+    set_target_properties(grdecl_core_shared PROPERTIES
+        OUTPUT_NAME grdecl_core
+        AUTOMOC OFF
+    )
+endif()
+
 # GUI на Qt6 + VTK.
 add_executable(grdecl_viewer
     main.cpp
@@ -61,9 +78,19 @@ add_executable(test_print tests/test_print.cpp)
 target_link_libraries(test_print PRIVATE grdecl_core)
 set_target_properties(test_print PROPERTIES AUTOMOC OFF)
 
+add_executable(test_editor tests/test_editor.cpp)
+target_link_libraries(test_editor PRIVATE grdecl_core)
+set_target_properties(test_editor PROPERTIES AUTOMOC OFF)
+
+add_executable(test_c_api tests/test_c_api.cpp)
+target_link_libraries(test_c_api PRIVATE grdecl_core)
+set_target_properties(test_c_api PROPERTIES AUTOMOC OFF)
+
 add_test(NAME zcorn COMMAND test_zcorn)
 add_test(NAME parser COMMAND test_parser)
 add_test(NAME print COMMAND test_print)
+add_test(NAME editor COMMAND test_editor)
+add_test(NAME c_api COMMAND test_c_api)
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
     add_test(NAME cli_ach COMMAND grdecl_cli "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
