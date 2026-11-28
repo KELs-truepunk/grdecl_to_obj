@@ -256,8 +256,29 @@ void MainWindow::open_file_dialog() {
         current_coords = parser.parse_keyword("COORD");
         current_zcorn = parser.parse_keyword("ZCORN");
         current_actnum = parser.parse_keyword("ACTNUM");
-        // Свойства ячеек загружаются отдельно через кнопку «Загрузить параметры».
 
+        // Проверяем размеры до вызова GridBuilder: иначе он тихо вернёт пустую сетку.
+        const size_t expected_coords = 6ull *
+            (static_cast<size_t>(current_dims[0]) + 1) *
+            (static_cast<size_t>(current_dims[1]) + 1);
+        const size_t expected_zcorn = 8ull *
+            static_cast<size_t>(current_dims[0]) *
+            static_cast<size_t>(current_dims[1]) *
+            static_cast<size_t>(current_dims[2]);
+        if (current_coords.size() != expected_coords ||
+            current_zcorn.size() != expected_zcorn) {
+            QMessageBox::critical(
+                this, "Ошибка GRDECL",
+                QString("Некорректные размеры COORD/ZCORN:\n"
+                        "COORD: %1 (ожидалось %2)\n"
+                        "ZCORN: %3 (ожидалось %4)\n"
+                        "Проверьте файл и его INCLUDE-секции.")
+                    .arg(current_coords.size()).arg(expected_coords)
+                    .arg(current_zcorn.size()).arg(expected_zcorn));
+            return;
+        }
+
+        // Свойства ячеек загружаются отдельно через кнопку «Загрузить параметры».
         refresh_3d_view();
     } catch (const std::exception& e) {
         QMessageBox::critical(this, "Ошибка", QString("Ошибка парсинга: %1").arg(e.what()));

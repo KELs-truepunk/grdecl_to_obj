@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <locale>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -57,11 +58,20 @@ std::string normalize_exponent(std::string token) {
 
 bool parse_float(const std::string& text, float& out) {
     if (text.empty()) return false;
-    char* end = nullptr;
-    errno = 0;
-    const float value = std::strtof(text.c_str(), &end);
-    if (end != text.c_str() + text.size()) return false;
+
+    // GRDECL всегда использует десятичную точку. Qt переводит LC_NUMERIC
+    // в системную локаль (например, ru_RU, где разделитель — запятая),
+    // поэтому strtof/stof здесь ненадёжны. Классический потоковый locale
+    // гарантирует одинаковый результат в GUI, CLI и Petrel-плагине.
+    std::istringstream stream(text);
+    stream.imbue(std::locale::classic());
+
+    float value = 0.0f;
+    if (!(stream >> value)) return false;
+    stream >> std::ws;
+    if (!stream.eof()) return false;
     if (!std::isfinite(value)) return false;
+
     out = value;
     return true;
 }

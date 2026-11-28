@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <clocale>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -137,11 +138,63 @@ void test_ach_actnum() {
     }
 }
 
+void test_locale_independent_numbers() {
+    const char* current = std::setlocale(LC_NUMERIC, nullptr);
+    const std::string saved = current != nullptr ? current : "C";
+
+    // В GUI Qt ставит системный LC_NUMERIC. Проверяем парсер под локалью,
+    // где разделитель — запятая: десятичная точка из GRDECL должна читаться.
+    bool comma_locale = false;
+    for (const char* name : {"ru_RU.UTF-8", "ru_RU.utf8",
+                             "de_DE.UTF-8", "de_DE.utf8"}) {
+        if (std::setlocale(LC_NUMERIC, name) != nullptr) {
+            comma_locale = true;
+            break;
+        }
+    }
+    if (!comma_locale) {
+        std::cout << "[SKIP] comma-decimal locale is not available\n";
+        std::setlocale(LC_NUMERIC, saved.c_str());
+        return;
+    }
+
+    const fs::path dir = make_temp_dir();
+    const fs::path deck = dir / "locale.GRDECL";
+    write_file(deck,
+               "SPECGRID 1 1 1 /\n"
+               "COORD 3348.459473 10116.41962 -17022.4984 /\n"
+               "ZCORN 1.5D+2 2d-1 /\n");
+
+    Parser parser(deck.string());
+    check(parser.load(), "locale: load");
+    check_equal(parser.parse_keyword("COORD"),
+                {3348.459473f, 10116.41962f, -17022.4984f},
+                "locale: dot decimals with comma locale");
+    check_equal(parser.parse_keyword("ZCORN"), {150.0f, 0.2f},
+                "locale: D exponent with comma locale");
+
+    // Точная регрессия пользовательского бага: 204 вместо 253050.
+    const fs::path ach = fs::path(GRDECL_SOURCE_DIR) / "ach" / "ach.GRDECL";
+    if (fs::exists(ach)) {
+        Parser ach_parser(ach.string());
+        if (ach_parser.load()) {
+            check(ach_parser.parse_keyword("COORD").size() == 253050,
+                  "locale: ach COORD size with comma locale");
+        } else {
+            check(false, "locale: ach parser.load()");
+        }
+    }
+
+    fs::remove_all(dir);
+    std::setlocale(LC_NUMERIC, saved.c_str());
+}
+
 } // namespace
 
 int main() {
     test_synthetic_deck();
     test_ach_actnum();
+    test_locale_independent_numbers();
 
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
