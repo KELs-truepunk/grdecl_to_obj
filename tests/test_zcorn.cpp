@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -162,6 +163,22 @@ void test_ach_top_zcorn_matches_coord() {
     // пиллар должен дать заметно неверную глубину.
     check(old_bug_detected > 0,
           "ach: old cell_idx * 8 indexing must differ from COORD");
+
+    // Полная сборка сетки: проверяем, что цикл по всем ячейкам не падает
+    // и что неактивные ячейки действительно пропускаются.
+    const auto actnum = parser.parse_keyword("ACTNUM");
+    if (!actnum.empty()) {
+        const size_t active = static_cast<size_t>(std::count_if(
+            actnum.begin(), actnum.end(),
+            [](float value) { return value >= 0.5f; }));
+
+        const auto mesh = GridBuilder::build_mesh_grid(dims, coords, zcorn, actnum);
+        check(mesh.vertices.size() == active * 24,
+              "ach: full mesh vertex count");
+
+        std::cout << "[INFO] ach: built " << mesh.vertices.size() / 24
+                  << " active cells (of " << actnum.size() << ")\n";
+    }
 }
 
 } // namespace
