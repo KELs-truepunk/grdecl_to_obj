@@ -57,10 +57,20 @@ target_link_libraries(test_parser PRIVATE grdecl_core)
 target_compile_definitions(test_parser PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 set_target_properties(test_parser PROPERTIES AUTOMOC OFF)
 
+add_executable(test_print tests/test_print.cpp)
+target_link_libraries(test_print PRIVATE grdecl_core)
+set_target_properties(test_print PROPERTIES AUTOMOC OFF)
+
 add_test(NAME zcorn COMMAND test_zcorn)
 add_test(NAME parser COMMAND test_parser)
+add_test(NAME print COMMAND test_print)
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
     add_test(NAME cli_ach COMMAND grdecl_cli "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
     set_tests_properties(cli_ach PROPERTIES PASS_REGULAR_EXPRESSION "mesh: 466936 cells")
+
+    add_executable(test_print_ach tests/test_print_ach.cpp)
+    target_link_libraries(test_print_ach PRIVATE grdecl_core)
+    set_target_properties(test_print_ach PROPERTIES AUTOMOC OFF)
+    add_test(NAME print_ach COMMAND test_print_ach)
 endif()

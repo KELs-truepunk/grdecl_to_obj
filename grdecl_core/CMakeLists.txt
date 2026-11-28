@@ -7,6 +7,9 @@ add_library(grdecl_core STATIC
     src/ply_exporter/ply_exporter.cpp
     src/vtk_exporter/vtk_exporter.cpp
     src/vtu_exporter/vtu_exporter.cpp
+    src/print/marching_tetrahedra.cpp
+    src/print/stl_writer.cpp
+    src/print/print_pipeline.cpp
 )
 
 target_include_directories(grdecl_core PUBLIC

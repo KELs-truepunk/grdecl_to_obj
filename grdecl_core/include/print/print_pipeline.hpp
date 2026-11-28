@@ -1,0 +1,45 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace grdecl_print {
+
+struct PrintOptions {
+    int code = 5;
+    // Самая длинная горизонтальная размерность готовой модели, мм.
+    double size_mm = 140.0;
+    double vertical_scale = 1.0;
+    // Шаг дискретизации по X/Y и Z соответственно, мм.
+    double pitch_mm = 0.25;
+    double layer_pitch_mm = 0.0; // 0 — использовать pitch_mm.
+    // Оставить только самое большое связное тело.
+    bool largest_body_only = false;
+};
+
+struct PrintResult {
+    bool ok = false;
+    std::string error;
+    size_t selected_cells = 0;
+    size_t grid_x = 0;
+    size_t grid_y = 0;
+    size_t grid_z = 0;
+    size_t sampled_voxels = 0;
+    size_t bodies = 0;
+    size_t triangles = 0;
+    // Треугольники подряд: 9 чисел (x,y,z × 3) на треугольник, миллиметры.
+    std::vector<double> vertices;
+};
+
+// Ищет файл свойства рядом с deck: <deck_dir>/paramaters, затем parameters.
+// Возвращает путь к файлу, в котором есть keyword, или пустую строку.
+std::string find_property_file(const std::string& deck_path,
+                               const std::string& keyword);
+
+PrintResult build_print_mesh(const std::string& deck_path,
+                             const std::string& property_path,
+                             const std::string& keyword,
+                             const PrintOptions& options);
+
+} // namespace grdecl_print
