@@ -3,18 +3,20 @@
 // Ocean-модуль Petrel 2018.2.
 //
 // Проверено по IL из C:\Program Files\Schlumberger\Petrel 2018\Public:
-//   Slb.Ocean.Core.ModuleAttribute(Type)      — атрибут уровня assembly;
+//   Slb.Ocean.Core.ModuleAttribute(Type)        — атрибут уровня assembly;
 //   Slb.Ocean.Petrel.Extensibility.PetrelModule — OnLoad(ModuleManifest)
-//                                                 абстрактный, On* — virtual;
-//   ModuleManifest.Add(Manifest)              — регистрация манифестов;
-//   ToggleWindowManifest { Id, Factory }      — описание dockable-окна;
-//   IToggleWindowService.Add/Remove           — сервис окон.
+//                                                  абстрактный, On* — virtual;
+//   ModuleManifest.Add(Manifest)                — регистрация манифестов;
+//   ToggleWindowManifest { Id, Factory }        — описание dockable-окна.
 //
-// Панель появляется в меню Window (View → Windows) Petrel.
-// Кнопку на ribbon добавим отдельно, когда уточним CommandManifest.
+// Важно: окно регистрируется в OnLoad через manifest.Add(...). Дальше
+// PetrelModule сам вызывает ModuleManifest.Register(SystemState) на фазах
+// Initialize / Integrate / IntegratePresentation — это штатный путь Ocean,
+// в отличие от ручного IToggleWindowService.Add в OnIntegratePresentation.
+//
+// Диагностика: %TEMP%\GrdeclPlugin.log.
 // -----------------------------------------------------------------------------
 using System;
-using System.Diagnostics;
 using Slb.Ocean.Core;
 using Slb.Ocean.Petrel.Extensibility;
 using Slb.Ocean.Petrel.UI;
@@ -25,63 +27,47 @@ namespace GrdeclPlugin
 {
     public sealed class GrdeclModule : PetrelModule
     {
-        private IToggleWindowService windowService;
-        private ToggleWindowManifest windowManifest;
+        private const string WindowId = "GrdeclPrintWindow";
 
-        /// <summary>
-        /// Вызывается при загрузке модуля. Здесь регистрируются команды
-        /// (CommandManifest) — пока их нет.
-        /// </summary>
         protected override void OnLoad(ModuleManifest manifest)
         {
-            Debug.WriteLine("GrdeclModule: OnLoad");
-        }
-
-        /// <summary>
-        /// Фаза построения UI: регистрируем dockable-окно.
-        /// </summary>
-        protected override void OnIntegratePresentation(ModuleContext context)
-        {
+            PluginLog.Write("GrdeclModule.OnLoad: manifest=" +
+                            (manifest == null ? "<null>" : manifest.GetType().FullName));
             try
             {
-                windowService = CoreSystem.GetService<IToggleWindowService>();
-                if (windowService == null)
+                var windowManifest = new ToggleWindowManifest
                 {
-                    Debug.WriteLine("GrdeclModule: IToggleWindowService не найден");
-                    return;
-                }
-
-                windowManifest = new ToggleWindowManifest
-                {
-                    Id = "GrdeclPrintWindow",
+                    Id = WindowId,
                     Factory = () => new GrdeclWindow()
                 };
-                windowService.Add(windowManifest);
-                Debug.WriteLine("GrdeclModule: окно GRDECL зарегистрировано");
+                manifest.Add(windowManifest);
+                PluginLog.Write("GrdeclModule.OnLoad: ToggleWindowManifest '" +
+                                WindowId + "' добавлен");
             }
             catch (Exception ex)
             {
-                // Модуль не должен ронять Petrel при старте.
-                Debug.WriteLine("GrdeclModule: ошибка регистрации окна: " + ex);
+                PluginLog.Write("GrdeclModule.OnLoad: ошибка регистрации окна", ex);
             }
+        }
+
+        protected override void OnInitialize(ModuleContext context)
+        {
+            PluginLog.Write("GrdeclModule.OnInitialize");
+        }
+
+        protected override void OnIntegrate(ModuleContext context)
+        {
+            PluginLog.Write("GrdeclModule.OnIntegrate");
+        }
+
+        protected override void OnIntegratePresentation(ModuleContext context)
+        {
+            PluginLog.Write("GrdeclModule.OnIntegratePresentation");
         }
 
         protected override void OnDisintegrate(ModuleContext context)
         {
-            try
-            {
-                if (windowService != null && windowManifest != null)
-                    windowService.Remove(windowManifest);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("GrdeclModule: ошибка удаления окна: " + ex);
-            }
-            finally
-            {
-                windowManifest = null;
-                windowService = null;
-            }
+            PluginLog.Write("GrdeclModule.OnDisintegrate");
         }
     }
 }

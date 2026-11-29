@@ -1,7 +1,8 @@
 # Плагин Petrel 2018.2 (Ocean) — GRDECL → STL
 
-Статус: ядро и standalone-харнесс собраны и проверены на Windows VM.
-Ocean-сборка подготовлена под реальные API Petrel 2018.2; осталось собрать `.pip`.
+Статус: ядро, standalone-харнесс и `.pip` собраны на Windows VM.
+Плагин устанавливается в Petrel через `petrel/install_plugin.ps1`; осталось
+проверить появление окна в Petrel.
 
 ## Проверенное окружение
 
@@ -22,8 +23,13 @@ Ocean-сборка подготовлена под реальные API Petrel 2
 - `GrdeclPlugin/MeshPreview.cs` — 3D-превью меша (GDI+, вращение мышью).
 - `GrdeclPlugin/GrdeclWindow.cs` — dockable-окно Petrel (`ToggleWindow`),
   внутри — `GrdeclPanel`.
-- `GrdeclPlugin/GrdeclModule.cs` — Ocean-модуль (`PetrelModule`), регистрирует
-  окно через `IToggleWindowService`.
+- `GrdeclPlugin/GrdeclModule.cs` — Ocean-модуль (`PetrelModule`); в `OnLoad`
+  добавляет `ToggleWindowManifest` в `ModuleManifest` — Petrel сам регистрирует
+  окно на фазах Initialize / Integrate / IntegratePresentation.
+- `GrdeclPlugin/PluginEntity.cs` — метаданные плагина для `Plugin.xml`
+  (`Slb.Ocean.Core.Plugin`).
+- `GrdeclPlugin/PluginLog.cs` — лог в `%TEMP%\GrdeclPlugin.log` (диагностика
+  загрузки модуля и создания панели).
 - `GrdeclPlugin/Program.cs` — standalone-харнесс без Petrel (без `OCEAN_SDK`).
 
 ## Сборка ядра (Windows, MSVC x64)
@@ -72,16 +78,48 @@ msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj ^
 ## Упаковка `.pip`
 
 `.pip` — это zip: `Plugin.xml` + `<Assembly>_Manifest.xml` + DLL.
-Штатный упаковщик:
+Упаковщик ищет DLL **внутри папки с именем сборки**, поэтому сначала
+раскладываем файлы:
 
 ```bat
+cd petrel\GrdeclPlugin\bin\x64\Release
+mkdir GrdeclPlugin
+copy /Y GrdeclPlugin.dll GrdeclPlugin\
+copy /Y grdecl_core.dll GrdeclPlugin\
 "C:\Program Files\Schlumberger\Petrel 2018\PluginPackager.exe" ^
-  /p petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.dll ^
-  GrdeclPlugin.pip ^
+  /p GrdeclPlugin\GrdeclPlugin.dll GrdeclPlugin.pip ^
   "C:\Program Files\Schlumberger\Petrel 2018\Petrel.exe"
 ```
 
+Ожидаемый вывод: `Added plug-in GRDECL print, Id ://GrdeclPlugin/1.0.0.`
+Предупреждения про `api-ms-win-crt-*` безобидны (UCRT есть в Windows 10/11).
+
 Справка: `PluginPackager.exe /h` (`/p` pack, `/g` meta, `/m` merge).
+
+## Установка в Petrel (без Plugin Manager)
+
+`PluginPackager.exe /m` на этой VM не находит путь назначения, поэтому
+используем скрипт: он распаковывает `.pip` в `Extensions\GrdeclPlugin`,
+дописывает `<CodeBase>` и регистрирует плагин в
+`C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml`
+(с бэкапом, повторный запуск безопасен).
+
+Petrel должен быть закрыт; PowerShell — от администратора:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\install_plugin.ps1
+```
+
+Параметры: `-PipPath`, `-InstallDir`, `-PetrelHome`, `-Settings`.
+
+После запуска Petrel открой **View → Windows** (или меню **Window**) → `GRDECL`.
+Если окна нет, смотри лог:
+
+```bat
+type %TEMP%\GrdeclPlugin.log
+```
+
+Откат: в каталоге настроек рядом лежит `PluginManagerSettings.xml.bak-<дата>`.
 
 ## Проверка
 
@@ -89,6 +127,7 @@ msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj ^
   (`ach/paramaters/sat_zones.GRDECL`, keyword `FLUIDS`), код `5`, «Построить» →
   211 664 треугольника, «Сохранить STL».
 - В Petrel: окно `GRDECL` должно появиться в меню Window / View → Windows.
+  Лог загрузки: `%TEMP%\GrdeclPlugin.log`.
 
 ## Известные ограничения
 
@@ -96,5 +135,5 @@ msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj ^
   плагин работает с файлами `.GRDECL` на диске.
 - Кнопка на ribbon пока не добавлена: нужен `CommandManifest` + `ICommandManager`;
   окно открывается через меню Window.
-- Точные значения `ToggleWindowTypeSupport` не выяснены — используется `0`
-  («показывать всегда», поведение проверено по IL `ToggleWindow.CanShowObject`).
+- `ToggleWindowTypeSupport`: `All = 0`, `Some = 1`, `None = 2` (проверено по IL);
+  используется `All` — окно доступно всегда.

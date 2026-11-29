@@ -31,6 +31,7 @@ namespace GrdeclPlugin
 
         public GrdeclPanel()
         {
+            PluginLog.Write("GrdeclPanel: конструктор");
             Dock = DockStyle.Fill;
             BuildUi();
         }

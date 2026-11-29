@@ -22,6 +22,11 @@ namespace GrdeclPlugin
     {
         private static readonly Version PluginVersion = new Version(1, 0, 0);
 
+        static PluginEntity()
+        {
+            PluginLog.Write("PluginEntity: статический конструктор");
+        }
+
         public override string Name => "GRDECL print";
 
         public override string Description =>

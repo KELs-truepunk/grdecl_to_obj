@@ -78,6 +78,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="NativeCore.cs" />
+    <Compile Include="PluginLog.cs" />
     <Compile Include="MeshPreview.cs" />
     <Compile Include="GrdeclPanel.cs" />
     <Compile Include="GrdeclModule.cs" />

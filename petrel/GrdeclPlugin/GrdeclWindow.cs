@@ -4,12 +4,13 @@
 //
 // ToggleWindow требует переопределить 8 абстрактных методов. Для окна-инструмента,
 // которое не привязано к объектам данных Petrel, достаточно заглушек:
-//   CanShowTypeCore  -> 0 (показывать всегда; проверено по IL ToggleWindow.CanShowObject:
-//                        значение 0 = true, 2 = false, иначе вызывается CanShowObjectCore);
+//   CanShowTypeCore  -> ToggleWindowTypeSupport.All (окно доступно всегда);
 //   CanShowObjectCore/ShowObjectCore/HideObjectCore/IsVisibleCore -> пустые;
 //   GetVisibleObjectsEnumeratorCore -> null;
-//   CreateControlCore -> наш UserControl;
+//   CreateControlCore -> наша панель;
 //   DisposeControlCore -> освободить панель.
+//
+// Диагностика: %TEMP%\GrdeclPlugin.log.
 // -----------------------------------------------------------------------------
 using System;
 using System.Collections;
@@ -24,19 +25,29 @@ namespace GrdeclPlugin
 
         protected override Control CreateControlCore()
         {
-            if (panel == null)
+            PluginLog.Write("GrdeclWindow.CreateControlCore");
+            try
             {
-                panel = new GrdeclPanel
+                if (panel == null)
                 {
-                    Dock = DockStyle.Fill,
-                    Text = "GRDECL"
-                };
+                    panel = new GrdeclPanel
+                    {
+                        Dock = DockStyle.Fill,
+                        Text = "GRDECL"
+                    };
+                }
+                return panel;
             }
-            return panel;
+            catch (Exception ex)
+            {
+                PluginLog.Write("CreateControlCore: ошибка создания панели", ex);
+                throw;
+            }
         }
 
         protected override void DisposeControlCore()
         {
+            PluginLog.Write("GrdeclWindow.DisposeControlCore");
             if (panel == null) return;
             panel.Dispose();
             panel = null;
@@ -44,7 +55,7 @@ namespace GrdeclPlugin
 
         protected override ToggleWindowTypeSupport CanShowTypeCore(Type domainObjType)
         {
-            // Окно-инструмент доступно всегда (All = 0, Some = 1, None = 2).
+            // All = 0, Some = 1, None = 2 — окно-инструмент доступно всегда.
             return ToggleWindowTypeSupport.All;
         }
 

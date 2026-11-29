@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -11,6 +12,38 @@ namespace GrdeclPlugin
     internal static class NativeCore
     {
         private const string DllName = "grdecl_core.dll";
+
+        [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr LoadLibrary(string fileName);
+
+        /// <summary>
+        /// Явно загружаем нативную DLL из каталога сборки: в Petrel рабочий каталог
+        /// другой, и стандартный поиск может не найти grdecl_core.dll рядом с плагином.
+        /// </summary>
+        static NativeCore()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(typeof(NativeCore).Assembly.Location);
+                if (string.IsNullOrEmpty(dir)) return;
+                string dll = Path.Combine(dir, DllName);
+                if (File.Exists(dll))
+                {
+                    IntPtr handle = LoadLibrary(dll);
+                    PluginLog.Write(handle == IntPtr.Zero
+                        ? "NativeCore: не удалось загрузить " + dll
+                        : "NativeCore: загружено " + dll);
+                }
+                else
+                {
+                    PluginLog.Write("NativeCore: файл не найден " + dll);
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Write("NativeCore: исключение при загрузке", ex);
+            }
+        }
 
         // Возвращает 0 для отмены. Вызывается из рабочего потока ядра.
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

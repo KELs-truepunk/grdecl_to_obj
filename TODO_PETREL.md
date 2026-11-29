@@ -156,10 +156,11 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 ## 6. Этап 4. Плагин Petrel 2018 (Ocean)
 
 - [x] Создать `petrel/GrdeclPlugin` (C#): csproj, P/Invoke, панель, превью, харнесс.
-- [x] Целевой framework: **v4.6.1** (Petrel 2018.2), Ocean-сборки из
-  `C:\Program Files\Schlumberger\Petrel 2018\Public`.
+- [x] Целевой framework: **v4.7.2** (v4.6.1 targeting pack на VM неполный →
+  MSB3644), Ocean-сборки из `C:\Program Files\Schlumberger\Petrel 2018\Public`.
 - [x] Ocean module (`PetrelModule`, `[assembly: ModuleAttribute]`) и dockable-окно
-  (`ToggleWindow` → `GrdeclWindow`), регистрация через `IToggleWindowService`.
+  (`ToggleWindow` → `GrdeclWindow`). `ToggleWindowManifest` добавляется в
+  `ModuleManifest` в `OnLoad` — Petrel регистрирует окно сам.
   Окно открывается через меню Window; ribbon-кнопка — позже.
 - [x] Dockable-панель (WinForms UserControl):
   - [x] выбор deck (`.GRDECL`);
@@ -171,7 +172,12 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [ ] Чтение grid/property напрямую из Petrel data model (сейчас файлы на диске).
 - [x] P/Invoke `grdecl_core.dll` (x64, cdecl) — цель `grdecl_core_shared` в CMake.
 - [x] Сохранение STL на диск.
-- [ ] Сборка `.pip` и установка через Plugin Manager.
+- [x] Сборка `.pip` (`PluginPackager.exe /p`, 87 КБ, `Plugin.xml` + manifest + DLL).
+- [x] Скрипт установки без Plugin Manager: `petrel/install_plugin.ps1`
+      (распаковка `.pip`, копирование в `Extensions\GrdeclPlugin`, запись в
+      `PluginManagerSettings.xml` с бэкапом).
+- [ ] Проверить появление окна `GRDECL` внутри Petrel 2018.2 (лог
+      `%TEMP%\GrdeclPlugin.log`).
 - [x] Инструкция для VM: `petrel/README.md`.
 - [x] Fallback: standalone-харнесс `Program.cs` позволяет проверить панель без Petrel.
 
@@ -230,8 +236,11 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - Ocean API: `ModuleAttribute(Type)` на уровне assembly, `PetrelModule.OnLoad`,
   `ModuleManifest.Add(Manifest)`, `ToggleWindowManifest { Id, Factory }`,
   `IToggleWindowService.Add/Remove`, `CommandManifest.Create(...)`.
-- [ ] Осталось уточнить: значения `ToggleWindowTypeSupport`, базовый тип
-      `PluginEntity` (GPM), расположение `IPlugin`, члены `SimpleCommandHandler`.
+- [x] Уточнено: `ToggleWindowTypeSupport` (`All=0`, `Some=1`, `None=2`),
+      `PluginEntity` — наследник `Slb.Ocean.Core.Plugin`, `IPlugin` не нужен,
+      типы `PluginIdentifier`/`ModuleReference`/`ModuleTrust` сверены по IL.
+- [x] Плагин пишет `%TEMP%\GrdeclPlugin.log`; `NativeCore` явно грузит
+      `grdecl_core.dll` из каталога сборки через `LoadLibrary`.
 - [x] Целевой .NET: **v4.7.2** (v4.6.1 targeting pack на VM неполный → MSB3644).
 - [x] Добавлены `docs/PROJECT_MAP.md` (карта репозитория) и
       `docs/UI_INVENTORY.md` (список контролов для дизайнера).
