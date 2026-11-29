@@ -8,7 +8,9 @@ Ocean-сборка подготовлена под реальные API Petrel 2
 - Petrel 2018.2, build `18.2.0.5333`,
   `C:\Program Files\Schlumberger\Petrel 2018`.
 - Ocean-сборки: `Public\Slb.Ocean.*.dll` (отдельный Ocean SDK не нужен).
-- Целевой .NET: **v4.6.1** (`Petrel.exe` и `Slb.Ocean.Petrel.dll`).
+- Целевой .NET: **v4.7.2**. Petrel.exe собран под v4.6.1, но targeting pack
+  v4.6.1 на VM неполный (MSB3644), а рантайм — .NET 4.8; сборка под 4.7.2
+  корректно грузится в Petrel.
 - VS 2022 Build Tools 17.14, MSVC 19.44 x64, MSBuild 17.14, CMake 4.5.1.
 
 ## Состав

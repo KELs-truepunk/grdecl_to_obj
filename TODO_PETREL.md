@@ -232,6 +232,11 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   `IToggleWindowService.Add/Remove`, `CommandManifest.Create(...)`.
 - [ ] Осталось уточнить: значения `ToggleWindowTypeSupport`, базовый тип
       `PluginEntity` (GPM), расположение `IPlugin`, члены `SimpleCommandHandler`.
+- [x] Целевой .NET: **v4.7.2** (v4.6.1 targeting pack на VM неполный → MSB3644).
+- [x] Добавлены `docs/PROJECT_MAP.md` (карта репозитория) и
+      `docs/UI_INVENTORY.md` (список контролов для дизайнера).
+- [ ] После 3 декабря: переезд в `libs/` + `apps/`, README в каждом каталоге,
+      шапки-комментарии в ключевых файлах (см. `docs/PROJECT_MAP.md`).
 
 ## 11. UI-стиль плагина (макет Canva)
 

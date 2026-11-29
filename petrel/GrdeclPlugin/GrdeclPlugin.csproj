@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!--
-    Petrel 2018.2 / Ocean 2018.2: x64, .NET Framework 4.6.1 (target Petrel.exe).
+    Petrel 2018.2 / Ocean 2018.2: x64, .NET Framework.
+    Petrel.exe собран под v4.6.1, но targeting pack v4.6.1 на этой VM неполный
+    (MSB3644), а рантайм — .NET 4.8. Целимся в v4.7.2: он установлен и совместим
+    с Petrel (сборка под более старую версию грузится в более новый рантайм).
     Ocean-сборки берём из Public установленного Petrel — отдельный SDK не нужен.
     Без /p:OceanBuild=true собирается standalone-харнесс (WinExe, без Ocean).
   -->
@@ -11,7 +14,7 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>GrdeclPlugin</RootNamespace>
     <AssemblyName>GrdeclPlugin</AssemblyName>
-    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>7.3</LangVersion>
     <DefineConstants>TRACE;DEBUG</DefineConstants>
