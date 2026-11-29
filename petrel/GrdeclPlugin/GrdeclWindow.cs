@@ -23,6 +23,10 @@ namespace GrdeclPlugin
     {
         private GrdeclPanel panel;
 
+        // Petrel подписывает вкладку окна через ToString(); без этого в заголовке
+        // видно полное имя типа — "GrdeclPlugin.GrdeclWindow".
+        public override string ToString() => "GRDECL";
+
         protected override Control CreateControlCore()
         {
             PluginLog.Write("GrdeclWindow.CreateControlCore");

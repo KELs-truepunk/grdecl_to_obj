@@ -27,7 +27,7 @@ namespace GrdeclPlugin
 {
     public sealed class GrdeclModule : PetrelModule
     {
-        private const string WindowId = "GrdeclPrintWindow";
+        private const string WindowId = "GRDECL";
 
         protected override void OnLoad(ModuleManifest manifest)
         {

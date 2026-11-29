@@ -1,18 +1,31 @@
 # Плагин Petrel 2018.2 (Ocean) — GRDECL → STL
 
-Статус: ядро, standalone-харнесс и `.pip` собраны на Windows VM.
-Плагин устанавливается в Petrel через `petrel/install_plugin.ps1`; осталось
-проверить появление окна в Petrel.
+Статус: ядро, standalone-харнесс, `.pip` и установка в Petrel работают.
+Плагин загружается в Petrel 2018.2, dockable-панель `GRDECL` открывается через
+**View → Window**.
 
 ## Проверенное окружение
 
-- Petrel 2018.2, build `18.2.0.5333`,
+- Petrel 2018.2, build `18.2.0.5333` (`Build 277161`),
   `C:\Program Files\Schlumberger\Petrel 2018`.
 - Ocean-сборки: `Public\Slb.Ocean.*.dll` (отдельный Ocean SDK не нужен).
 - Целевой .NET: **v4.7.2**. Petrel.exe собран под v4.6.1, но targeting pack
   v4.6.1 на VM неполный (MSB3644), а рантайм — .NET 4.8; сборка под 4.7.2
   корректно грузится в Petrel.
 - VS 2022 Build Tools 17.14, MSVC 19.44 x64, MSBuild 17.14, CMake 4.5.1.
+- Windows 10 x64 (VM под QEMU/KVM).
+
+### Что выяснено про загрузку плагина
+
+- Petrel читает **пользовательский** `%APPDATA%\Schlumberger\Petrel\2018\PluginManagerSettings.xml`,
+  а не `ProgramData`.
+- `<CodeBase>` должен быть **абсолютным**. `PluginPackager /m` пишет
+  относительный путь с обратными слэшами — Petrel падает с
+  `UriFormatException` в `ValidatePluginAssemblies`.
+- Две регистрации (user + machine) → предупреждение Plug-in Manager
+  «registered in more than one provider».
+- Окно доступно только при открытом проекте; вкладка подписывается через
+  `ToggleWindow.ToString()`.
 
 ## Состав
 
@@ -98,11 +111,22 @@ copy /Y grdecl_core.dll GrdeclPlugin\
 
 ## Установка в Petrel (без Plugin Manager)
 
-`PluginPackager.exe /m` на этой VM не находит путь назначения, поэтому
-используем скрипт: он распаковывает `.pip`, кладёт файлы в
-`<Petrel>\Extensions\GrdeclPlugin` и регистрирует плагин в
-`C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml`
-(с бэкапом, повторный запуск безопасен).
+`PluginPackager.exe /m` на этой VM непригоден: он пишет относительный
+`<CodeBase>` с обратными слэшами (`Extensions\GrdeclPlugin`), и Petrel 2018
+падает на загрузке с `System.UriFormatException` в
+`PluginRuntimeManager.ValidatePluginAssemblies`.
+
+Поэтому ставим скриптом: он распаковывает `.pip`, кладёт файлы в
+`<Petrel>\Extensions\GrdeclPlugin` и регистрирует плагин в **пользовательском**
+файле настроек:
+
+```
+%APPDATA%\Schlumberger\Petrel\2018\PluginManagerSettings.xml
+```
+
+`<CodeBase>` записывается **абсолютным** путём. Дубль из
+`C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml` удаляется:
+иначе Plug-in Manager показывает «registered in more than one provider».
 
 > Важно: Petrel грузит плагины только из своего каталога `Extensions`.
 > При этом `PluginPackager.exe` **не собирает** `.pip`, если такая же сборка
@@ -120,10 +144,13 @@ powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\install_plugin.ps
 `package.cmd` требует консоль администратора (удаляет папку в Program Files);
 Petrel должен быть закрыт.
 
-Параметры установщика: `-PipPath`, `-InstallDir`, `-PetrelHome`, `-Settings`.
+Параметры установщика: `-PipPath`, `-InstallDir`, `-PetrelHome`,
+`-UserSettings`, `-MachineSettings` (последний только для очистки дубля).
 
-После запуска Petrel открой **View → Windows** (или меню **Window**) → `GRDECL`
-(пункт может называться `GrdeclPrintWindow` — это `ToggleWindowManifest.Id`).
+После запуска Petrel открой **View → Window** (кнопка с двумя окошками правее
+`Reset layout`; не `Panes`) → `GRDECL`. Окно появляется только при открытом
+проекте. Вкладка подписывается через `ToggleWindow.ToString()`.
+
 Если окна нет, смотри лог:
 
 ```bat
@@ -137,8 +164,11 @@ type %TEMP%\GrdeclPlugin.log
 - Standalone: `ach/ach.GRDECL`, свойство подставится автоматически
   (`ach/paramaters/sat_zones.GRDECL`, keyword `FLUIDS`), код `5`, «Построить» →
   211 664 треугольника, «Сохранить STL».
-- В Petrel: окно `GRDECL` должно появиться в меню Window / View → Windows.
-  Лог загрузки: `%TEMP%\GrdeclPlugin.log`.
+- В Petrel: **View → Window** → `GRDECL`; вкладка называется `GRDECL`,
+  панель пристыковывается слева.
+  Лог загрузки: `%TEMP%\GrdeclPlugin.log` — строки `PluginEntity`,
+  `GrdeclModule.OnLoad`, `ToggleWindowManifest ... добавлен`,
+  `OnInitialize`, `OnIntegrate`, `OnIntegratePresentation`.
 
 ## Известные ограничения
 

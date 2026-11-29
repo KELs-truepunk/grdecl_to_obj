@@ -3,10 +3,19 @@
 # What it does:
 #   1) extracts GrdeclPlugin.pip into a temp folder;
 #   2) copies DLL / manifest / Plugin.xml into <Petrel>\Extensions\GrdeclPlugin;
-#   3) registers the <Plugin> entry in BOTH plugin settings files:
-#        - %APPDATA%\Schlumberger\Petrel\2018\PluginManagerSettings.xml   (per-user)
-#        - C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml (machine)
+#   3) registers the <Plugin> entry in the per-user settings file
+#        %APPDATA%\Schlumberger\Petrel\2018\PluginManagerSettings.xml
+#      and removes a duplicate machine-wide entry from
+#        C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml
 #      (backups are created, re-running is safe)
+#
+# Notes (verified on Petrel 2018.2):
+#   - Petrel reads the per-user file, not the machine-wide one;
+#   - <CodeBase> MUST be an absolute path: PluginPackager /m writes a relative
+#     path with backslashes ("Extensions\GrdeclPlugin") and Petrel then fails
+#     with System.UriFormatException in ValidatePluginAssemblies;
+#   - two registrations (user + machine) make the Plug-in Manager report
+#     "Plug-in is registered in more than one provider".
 #
 # Run in PowerShell as administrator, Petrel must be closed:
 #
@@ -95,6 +104,28 @@ function Register-Plugin($settingsPath, $pluginNode, $pluginId) {
     Write-Host "  registered $pluginId in $settingsPath"
 }
 
+function Unregister-Plugin($settingsPath, $pluginId) {
+    if (-not (Test-Path $settingsPath)) { return }
+    [xml]$settingsDoc = Get-Content $settingsPath -Raw
+    $installed = $settingsDoc.SelectSingleNode("//InstalledPlugins")
+    if (-not $installed) { return }
+
+    $removed = $false
+    foreach ($old in @($installed.SelectNodes("Plugin"))) {
+        $oldId = $old.SelectSingleNode("PluginId")
+        if ($oldId -and $oldId.InnerText -eq $pluginId) {
+            [void]$installed.RemoveChild($old)
+            $removed = $true
+        }
+    }
+    if ($removed) {
+        $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+        Copy-Item $settingsPath "$settingsPath.bak-$stamp"
+        $settingsDoc.Save($settingsPath)
+        Write-Host "  removed $pluginId from $settingsPath (duplicate provider)"
+    }
+}
+
 try {
     [System.IO.Compression.ZipFile]::ExtractToDirectory($PipPath, $tmp)
 
@@ -148,9 +179,12 @@ try {
         [void]$pluginNode.AppendChild($node)
     }
 
-    # 5. Register in both settings files.
+    # 5. Register in the user profile only.
+    # Petrel 2018 reads %APPDATA%\...\PluginManagerSettings.xml. A second copy in
+    # ProgramData makes the Plug-in Manager report "registered in more than one
+    # provider", so any machine-wide entry is removed.
     Register-Plugin $UserSettings $pluginNode $pluginId
-    Register-Plugin $MachineSettings $pluginNode $pluginId
+    Unregister-Plugin $MachineSettings $pluginId
 
     Write-Host ""
     Write-Host "OK: $pluginId registered." -ForegroundColor Green

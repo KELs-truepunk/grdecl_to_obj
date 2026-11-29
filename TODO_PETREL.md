@@ -161,7 +161,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Ocean module (`PetrelModule`, `[assembly: ModuleAttribute]`) и dockable-окно
   (`ToggleWindow` → `GrdeclWindow`). `ToggleWindowManifest` добавляется в
   `ModuleManifest` в `OnLoad` — Petrel регистрирует окно сам.
-  Окно открывается через меню Window; ribbon-кнопка — позже.
+  Окно открывается через **View → Window** → `GRDECL` (только при открытом
+  проекте); ribbon-кнопка — позже.
 - [x] Dockable-панель (WinForms UserControl):
   - [x] выбор deck (`.GRDECL`);
   - [x] выбор дискретного свойства (файл, авто-поиск в `paramaters/`);
@@ -175,9 +176,11 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Сборка `.pip` (`PluginPackager.exe /p`, 87 КБ, `Plugin.xml` + manifest + DLL).
 - [x] Скрипт установки без Plugin Manager: `petrel/install_plugin.ps1`
       (распаковка `.pip`, копирование в `Extensions\GrdeclPlugin`, запись в
-      `PluginManagerSettings.xml` с бэкапом).
-- [ ] Проверить появление окна `GRDECL` внутри Petrel 2018.2 (лог
+      пользовательский `PluginManagerSettings.xml` с бэкапом).
+- [x] Проверить появление окна `GRDECL` внутри Petrel 2018.2 — окно открывается
+      через **View → Window**, панель пристыковывается (лог
       `%TEMP%\GrdeclPlugin.log`).
+- [ ] Проверить в Petrel полный цикл: deck → свойство → «Построить» → STL.
 - [x] Инструкция для VM: `petrel/README.md`.
 - [x] Fallback: standalone-харнесс `Program.cs` позволяет проверить панель без Petrel.
 
@@ -198,14 +201,15 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [ ] Метрики совпадают с золотым STL (или проходят согласованные проверки).
 - [x] Редактор не ломает watertight печатного меша (проверено в тесте).
 - [ ] Ocean-плагин собирается на Windows с Ocean SDK 2018.
-- [ ] Плагин открывается внутри Petrel, читает grid/property и сохраняет STL.
+- [x] Плагин загружается в Petrel и открывает панель.
+- [ ] Плагин внутри Petrel проходит цикл deck → свойство → STL.
 - [x] Есть инструкция для повторной сборки на VM (`petrel/README.md`).
 
 ## 9. Риски
 
-- [ ] Petrel SDK/VM отсутствуют — сборка плагина откладывается.
+- [x] Petrel SDK/VM отсутствуют — сборка плагина откладывается. (VM есть, SDK не нужен.)
 - [ ] 3D-превью внутри Petrel может конфликтовать с OpenGL/Petrel UI.
-- [ ] Ломаный Petrel может не загрузить самописный модуль.
+- [x] Ломаный Petrel может не загрузить самописный модуль. (Загружает.)
 - [ ] Золотые STL отсутствуют — строгая проверка откладывается.
 - [x] Парсер переписан на потоковый: deck и токены не собираются в память,
       RLE расширяется сразу в `vector<float>` (проверено на `jurasic` 246 МБ
@@ -244,6 +248,17 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Целевой .NET: **v4.7.2** (v4.6.1 targeting pack на VM неполный → MSB3644).
 - [x] Добавлены `docs/PROJECT_MAP.md` (карта репозитория) и
       `docs/UI_INVENTORY.md` (список контролов для дизайнера).
+- [x] Плагин загружается в Petrel 2018.2, окно `GRDECL` открывается.
+      Найденные причины прошлых неудач:
+  - Petrel читает **пользовательский** `%APPDATA%\Schlumberger\Petrel\2018\
+    PluginManagerSettings.xml`, а не `ProgramData`;
+  - `<CodeBase>` должен быть абсолютным: `PluginPackager /m` пишет
+    `Extensions\GrdeclPlugin`, и Petrel падает с `System.UriFormatException`
+    в `PluginRuntimeManager.ValidatePluginAssemblies`;
+  - регистрация в двух провайдерах (user + machine) даёт предупреждение
+    «Plug-in is registered in more than one provider»;
+  - окно видно только при открытом проекте; вкладка подписывается через
+    `ToggleWindow.ToString()`.
 - [ ] После 3 декабря: переезд в `libs/` + `apps/`, README в каждом каталоге,
       шапки-комментарии в ключевых файлах (см. `docs/PROJECT_MAP.md`).
 
