@@ -99,10 +99,19 @@ copy /Y grdecl_core.dll GrdeclPlugin\
 ## Установка в Petrel (без Plugin Manager)
 
 `PluginPackager.exe /m` на этой VM не находит путь назначения, поэтому
-используем скрипт: он распаковывает `.pip` в `Extensions\GrdeclPlugin`,
-дописывает `<CodeBase>` и регистрирует плагин в
+используем скрипт: он распаковывает `.pip`, кладёт файлы в папку сборки
+(`...\bin\x64\Release\GrdeclPlugin`) и регистрирует плагин в
 `C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml`
 (с бэкапом, повторный запуск безопасен).
+
+> Важно: `PluginPackager.exe` **не собирает** `.pip`, если такая же сборка уже
+> лежит в `Petrel\Extensions` и отличается от новой. Поэтому `CodeBase` держим
+> вне каталога Petrel, а старую папку `Extensions\GrdeclPlugin` (если она
+> осталась от ручной установки) удаляем один раз:
+
+```cmd
+rmdir /S /Q "C:\Program Files\Schlumberger\Petrel 2018\Extensions\GrdeclPlugin"
+```
 
 Petrel должен быть закрыт; PowerShell — от администратора:
 

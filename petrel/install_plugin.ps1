@@ -11,12 +11,16 @@
 #
 # Параметры можно переопределить:
 #   -PipPath D:\build\GrdeclPlugin.pip
-#   -InstallDir "C:\Program Files\Schlumberger\Petrel 2018\Extensions\GrdeclPlugin"
+#   -InstallDir "C:\work\grdecl\petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin"
+#
+# Почему InstallDir по умолчанию НЕ в Petrel\Extensions: PluginPackager.exe
+# отказывается собирать .pip, если такая же сборка уже лежит в Extensions и
+# отличается от новой. Для разработки держим CodeBase вне каталога Petrel.
 #
 param(
     [string]$PetrelHome = "C:\Program Files\Schlumberger\Petrel 2018",
     [string]$PipPath    = "C:\work\grdecl\petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.pip",
-    [string]$InstallDir = "",
+    [string]$InstallDir = "C:\work\grdecl\petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin",
     [string]$Settings   = "C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml"
 )
 
