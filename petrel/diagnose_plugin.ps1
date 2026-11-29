@@ -1,4 +1,4 @@
-# Собирает диагностику загрузки GrdeclPlugin в Petrel 2018.2.
+﻿# Собирает диагностику загрузки GrdeclPlugin в Petrel 2018.2.
 # Запускать в обычном PowerShell (администратор не нужен):
 #
 #   powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\diagnose_plugin.ps1

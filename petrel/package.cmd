@@ -1,15 +1,14 @@
 @echo off
 rem ---------------------------------------------------------------------------
-rem Сборка и упаковка GrdeclPlugin.pip.
+rem Build and package GrdeclPlugin.pip.
 rem
-rem Запускать из консоли администратора (VS Developer Command Prompt x64),
-rem Petrel должен быть закрыт:
+rem Run from an elevated VS Developer Command Prompt (x64), with Petrel closed:
 rem
 rem   C:\work\grdecl\petrel\package.cmd
 rem
-rem Почему удаляем Extensions\GrdeclPlugin: PluginPackager.exe отказывается
-rem упаковывать сборку, если в Extensions уже лежит такая же, но другая DLL.
-rem После упаковки установи пакет: petrel\install_plugin.ps1
+rem Why remove Extensions\GrdeclPlugin: PluginPackager.exe refuses to pack
+rem a build if an older, different copy of the same DLL is already installed
+rem in Extensions. After packing, install with petrel\install_plugin.ps1.
 rem ---------------------------------------------------------------------------
 setlocal
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
@@ -17,21 +16,21 @@ set "PETREL=C:\Program Files\Schlumberger\Petrel 2018"
 set "OUT=%ROOT%\petrel\GrdeclPlugin\bin\x64\Release"
 
 if not exist "%PETREL%\Petrel.exe" (
-    echo ОШИБКА: не найден "%PETREL%\Petrel.exe"
+    echo ERROR: "%PETREL%\Petrel.exe" not found
     exit /b 1
 )
 
 if exist "%PETREL%\Extensions\GrdeclPlugin" (
-    echo Удаляю старую установленную копию...
+    echo Removing old installed copy...
     rmdir /S /Q "%PETREL%\Extensions\GrdeclPlugin"
     if exist "%PETREL%\Extensions\GrdeclPlugin" (
-        echo ОШИБКА: не удалось удалить "%PETREL%\Extensions\GrdeclPlugin".
-        echo Запусти консоль от администратора и закрой Petrel.
+        echo ERROR: cannot remove "%PETREL%\Extensions\GrdeclPlugin".
+        echo Run as administrator and close Petrel.
         exit /b 1
     )
 )
 
-echo Сборка GrdeclPlugin.dll...
+echo Building GrdeclPlugin.dll...
 msbuild "%ROOT%\petrel\GrdeclPlugin\GrdeclPlugin.csproj" /p:Configuration=Release /p:Platform=x64 /p:OceanBuild=true /v:m
 if errorlevel 1 exit /b 1
 
@@ -40,15 +39,15 @@ copy /Y "%OUT%\GrdeclPlugin.dll" "%OUT%\GrdeclPlugin\" >nul
 if errorlevel 1 exit /b 1
 copy /Y "%ROOT%\build-win\Release\grdecl_core.dll" "%OUT%\GrdeclPlugin\" >nul
 if errorlevel 1 (
-    echo ОШИБКА: нет "%ROOT%\build-win\Release\grdecl_core.dll".
-    echo Сначала собери ядро: cmake --build build-win --config Release --target grdecl_core_shared
+    echo ERROR: "%ROOT%\build-win\Release\grdecl_core.dll" not found.
+    echo Build the core first: cmake --build build-win --config Release --target grdecl_core_shared
     exit /b 1
 )
 
-echo Упаковка GrdeclPlugin.pip...
+echo Packing GrdeclPlugin.pip...
 "%PETREL%\PluginPackager.exe" /p "%OUT%\GrdeclPlugin\GrdeclPlugin.dll" "%OUT%\GrdeclPlugin.pip" "%PETREL%\Petrel.exe"
 if errorlevel 1 exit /b 1
 
 echo.
-echo Готово: %OUT%\GrdeclPlugin.pip
-echo Теперь установи: powershell -ExecutionPolicy Bypass -File "%ROOT%\petrel\install_plugin.ps1"
+echo Done: %OUT%\GrdeclPlugin.pip
+echo Install: powershell -ExecutionPolicy Bypass -File "%ROOT%\petrel\install_plugin.ps1"

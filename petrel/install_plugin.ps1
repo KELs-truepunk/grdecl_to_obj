@@ -1,4 +1,4 @@
-# Устанавливает GrdeclPlugin в Petrel 2018.2 без Plugin Manager.
+﻿# Устанавливает GrdeclPlugin в Petrel 2018.2 без Plugin Manager.
 #
 # Что делает:
 #   1) распаковывает GrdeclPlugin.pip во временный каталог;
