@@ -1,4 +1,4 @@
-# Плагин Petrel 2018.2 (Ocean) — GRDECL → STL
+# Плагин Petrel 2018.2 (Ocean) — GRDECL → STL/OBJ/PLY
 
 Статус: ядро, standalone-харнесс, `.pip` и установка в Petrel работают.
 Плагин загружается в Petrel 2018.2, dockable-панель `GRDECL` открывается через
@@ -24,16 +24,17 @@
   `UriFormatException` в `ValidatePluginAssemblies`.
 - Две регистрации (user + machine) → предупреждение Plug-in Manager
   «registered in more than one provider».
-- Окно доступно только при открытом проекте; вкладка подписывается через
-  `ToggleWindow.ToString()`.
+- Окно доступно только при открытом проекте. Подпись вкладки задаётся
+  в `ToggleWindow.ToString()` и в `Text` панели.
 
 ## Состав
 
 - `GrdeclPlugin/NativeCore.cs` — P/Invoke в `grdecl_core.dll` (x64, cdecl),
   включая callback прогресса/отмены.
 - `GrdeclPlugin/GrdeclPanel.cs` — панель: deck, свойство, код, параметры печати,
-  кнопки «Построить», «Отмена» и «Сохранить STL», прогрессбар, лог.
-- `GrdeclPlugin/MeshPreview.cs` — 3D-превью меша (GDI+, вращение мышью).
+  кнопки «Построить», «Отмена» и «Сохранить...» (STL/OBJ/PLY), прогрессбар, лог.
+- `GrdeclPlugin/MeshPreview.cs` — 3D-превью меша (GDI+, вращение мышью,
+  зум колесом, сброс двойным щелчком; масштаб пересчитывается под размер панели).
 - `GrdeclPlugin/GrdeclWindow.cs` — dockable-окно Petrel (`ToggleWindow`),
   внутри — `GrdeclPanel`.
 - `GrdeclPlugin/GrdeclModule.cs` — Ocean-модуль (`PetrelModule`); в `OnLoad`
@@ -53,13 +54,15 @@ cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli
 dumpbin /exports build-win\Release\grdecl_core.dll
 ```
 
-Результат: `build-win/Release/grdecl_core.dll`. DLL экспортирует 5 символов:
+Результат: `build-win/Release/grdecl_core.dll`. DLL экспортирует 7 символов:
 
 - `grdecl_build_print_mesh`
 - `grdecl_find_property_file`
 - `grdecl_free_mesh`
 - `grdecl_last_error`
 - `grdecl_write_stl`
+- `grdecl_write_obj`
+- `grdecl_write_ply`
 
 Структура `GrdeclPrintOptionsC` и C#-тип `NativeCore.PrintOptions` должны совпадать:
 поля `layer_pitch_mm`, `progress`, `user_data` добавлены в конец. `progress` —
@@ -163,7 +166,7 @@ type %TEMP%\GrdeclPlugin.log
 
 - Standalone: `ach/ach.GRDECL`, свойство подставится автоматически
   (`ach/paramaters/sat_zones.GRDECL`, keyword `FLUIDS`), код `5`, «Построить» →
-  211 664 треугольника, «Сохранить STL».
+  211 664 треугольника, «Сохранить...» → STL, OBJ или PLY.
 - В Petrel: **View → Window** → `GRDECL`; вкладка называется `GRDECL`,
   панель пристыковывается слева.
   Лог загрузки: `%TEMP%\GrdeclPlugin.log` — строки `PluginEntity`,

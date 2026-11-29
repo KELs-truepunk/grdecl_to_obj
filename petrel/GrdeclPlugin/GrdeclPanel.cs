@@ -9,10 +9,13 @@ namespace GrdeclPlugin
 {
     /// <summary>
     /// Dockable-панель внутри Petrel: выбор deck/свойства, параметры печати,
-    /// 3D-превью и сохранение STL. Все тяжёлые вычисления — в grdecl_core.dll.
+    /// 3D-превью и сохранение меша (STL/OBJ/PLY). Все тяжёлые вычисления —
+    /// в grdecl_core.dll.
     /// </summary>
     internal sealed class GrdeclPanel : UserControl
     {
+        private readonly SplitContainer split = new SplitContainer();
+        private bool splitInitialized;
         private readonly TextBox deckBox = new TextBox();
         private readonly TextBox propertyBox = new TextBox();
         private readonly NumericUpDown codeSpin = new NumericUpDown();
@@ -33,6 +36,10 @@ namespace GrdeclPlugin
         {
             PluginLog.Write("GrdeclPanel: конструктор");
             Dock = DockStyle.Fill;
+            // Часть заголовков стыковочных вкладок Petrel берёт из Text
+            // размещённого контрола, а не из ToggleWindow.ToString().
+            Text = "GRDECL";
+            Name = "GRDECL";
             BuildUi();
         }
 
@@ -43,12 +50,11 @@ namespace GrdeclPlugin
 
         private void BuildUi()
         {
-            var split = new SplitContainer
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 350
-            };
+            split.Dock = DockStyle.Fill;
+            split.Orientation = Orientation.Vertical;
+            split.FixedPanel = FixedPanel.Panel1;
+            split.SplitterDistance = 350;
+            split.SizeChanged += (s, e) => RelayoutSplit();
             var left = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
 
             left.Controls.Add(Label("Deck (.GRDECL):", 10, 10));
@@ -95,10 +101,11 @@ namespace GrdeclPlugin
             buildButton.Click += BuildClick;
             left.Controls.Add(buildButton);
 
-            saveButton.Text = "Сохранить STL";
+            saveButton.Text = "Сохранить...";
             saveButton.Location = new Point(170, 224);
             saveButton.Size = new Size(150, 30);
-            saveButton.Click += SaveStlClick;
+            saveButton.Enabled = false;
+            saveButton.Click += SaveMeshClick;
             left.Controls.Add(saveButton);
 
             progressBar.Location = new Point(10, 262);
@@ -123,8 +130,54 @@ namespace GrdeclPlugin
             left.Controls.Add(logBox);
 
             split.Panel1.Controls.Add(left);
+            preview.Dock = DockStyle.Fill;
             split.Panel2.Controls.Add(preview);
             Controls.Add(split);
+        }
+
+        /// <summary>
+        /// Petrel стыкует панель произвольной ширины. При узкой панели
+        /// вертикальный сплиттер оставлял превью полоской справа, поэтому
+        /// ниже 700 px раскладка становится горизонтальной: контролы сверху,
+        /// превью на всю ширину снизу. Порог с запасом, чтобы не мигать
+        /// при перетаскивании сплиттера.
+        /// </summary>
+        private void RelayoutSplit()
+        {
+            if (split.Width <= 0 || split.Height <= 0) return;
+
+            bool vertical = split.Width >= 700;
+            Orientation wanted = vertical ? Orientation.Vertical : Orientation.Horizontal;
+            if (split.Orientation != wanted)
+            {
+                split.Panel1MinSize = 0;
+                split.Panel2MinSize = 0;
+                split.Orientation = wanted;
+                splitInitialized = false;
+            }
+            if (splitInitialized) return;
+
+            int total = vertical ? split.Width : split.Height;
+            int minimum = vertical ? 340 : 200;
+            int desired = Math.Max(minimum, Math.Min(380, total / 2));
+            int limit = total - (vertical ? 220 : 160);
+            if (desired > limit) desired = Math.Max(minimum, limit);
+
+            try
+            {
+                // Сначала сбрасываем минимумы: текущий SplitterDistance мог быть
+                // меньше нового Panel1MinSize, и установка минимума бросила бы
+                // исключение. Порядок: расстояние, затем ограничения.
+                split.Panel1MinSize = 0;
+                split.Panel2MinSize = 0;
+                if (desired > 0 && desired < total)
+                    split.SplitterDistance = desired;
+                split.Panel1MinSize = vertical ? 320 : 160;
+                split.Panel2MinSize = vertical ? 200 : 140;
+                splitInitialized = true;
+            }
+            catch (ArgumentOutOfRangeException) { }
+            catch (InvalidOperationException) { }
         }
 
         private static Button Button(string text, int x, int y, int w, int h, EventHandler handler)
@@ -237,6 +290,7 @@ namespace GrdeclPlugin
                         mesh = built;
                         preview.SetMesh(built);
                         progressBar.Value = 100;
+                        saveButton.Enabled = true;
                         Log("Готово: " + triangles + " треугольников.");
                     });
                 }
@@ -273,7 +327,7 @@ namespace GrdeclPlugin
             Log("Отмена запрошена...");
         }
 
-        private void SaveStlClick(object sender, EventArgs e)
+        private void SaveMeshClick(object sender, EventArgs e)
         {
             if (mesh == null)
             {
@@ -282,17 +336,33 @@ namespace GrdeclPlugin
             }
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Filter = "STL files (*.stl)|*.stl|All files|*.*";
+                dialog.Filter = "STL (*.stl)|*.stl|OBJ (*.obj)|*.obj|PLY (*.ply)|*.ply";
+                dialog.FilterIndex = 1;
                 dialog.FileName = "grdecl_print.stl";
+                dialog.AddExtension = true;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                string path = dialog.FileName;
+                string extension = Path.GetExtension(path).ToLowerInvariant();
                 try
                 {
-                    NativeCore.WriteStl(dialog.FileName, mesh);
-                    Log("STL сохранён: " + dialog.FileName);
+                    switch (extension)
+                    {
+                        case ".obj":
+                            NativeCore.WriteObj(path, mesh);
+                            break;
+                        case ".ply":
+                            NativeCore.WritePly(path, mesh);
+                            break;
+                        default:
+                            NativeCore.WriteStl(path, mesh);
+                            break;
+                    }
+                    Log("Сохранено: " + path);
                 }
                 catch (Exception ex)
                 {
-                    Log("Ошибка записи STL: " + ex.Message);
+                    Log("Ошибка записи: " + ex.Message);
                 }
             }
         }

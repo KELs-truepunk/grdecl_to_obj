@@ -1,6 +1,7 @@
 #include "c_api/grdecl_c_api.hpp"
 
 #include "print/marching_tetrahedra.hpp"
+#include "print/mesh_exporters.hpp"
 #include "print/print_pipeline.hpp"
 #include "print/stl_writer.hpp"
 
@@ -130,6 +131,40 @@ int grdecl_write_stl(const char* path, const GrdeclMeshC* mesh) {
     triangle_mesh.vertices.assign(mesh->vertices, mesh->vertices + count);
     if (!grdecl_print::write_binary_stl(path, triangle_mesh)) {
         set_error(std::string("cannot write STL: ") + path);
+        return 0;
+    }
+    return 1;
+}
+
+int grdecl_write_obj(const char* path, const GrdeclMeshC* mesh) {
+    g_last_error.clear();
+    if (path == nullptr || mesh == nullptr || mesh->vertices == nullptr ||
+        mesh->triangle_count <= 0) {
+        set_error("invalid mesh");
+        return 0;
+    }
+    grdecl_print::TriangleMesh triangle_mesh;
+    const size_t count = static_cast<size_t>(mesh->triangle_count) * 9;
+    triangle_mesh.vertices.assign(mesh->vertices, mesh->vertices + count);
+    if (!grdecl_print::write_obj(path, triangle_mesh)) {
+        set_error(std::string("cannot write OBJ: ") + path);
+        return 0;
+    }
+    return 1;
+}
+
+int grdecl_write_ply(const char* path, const GrdeclMeshC* mesh) {
+    g_last_error.clear();
+    if (path == nullptr || mesh == nullptr || mesh->vertices == nullptr ||
+        mesh->triangle_count <= 0) {
+        set_error("invalid mesh");
+        return 0;
+    }
+    grdecl_print::TriangleMesh triangle_mesh;
+    const size_t count = static_cast<size_t>(mesh->triangle_count) * 9;
+    triangle_mesh.vertices.assign(mesh->vertices, mesh->vertices + count);
+    if (!grdecl_print::write_ply(path, triangle_mesh)) {
+        set_error(std::string("cannot write PLY: ") + path);
         return 0;
     }
     return 1;

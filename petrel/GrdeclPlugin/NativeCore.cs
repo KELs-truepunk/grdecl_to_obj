@@ -92,6 +92,12 @@ namespace GrdeclPlugin
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern int grdecl_write_stl(string path, ref Mesh mesh);
 
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+        public static extern int grdecl_write_obj(string path, ref Mesh mesh);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+        public static extern int grdecl_write_ply(string path, ref Mesh mesh);
+
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr grdecl_last_error();
 
@@ -155,15 +161,28 @@ namespace GrdeclPlugin
             }
         }
 
-        public static void WriteStl(string path, double[] vertices)
+        public static void WriteStl(string path, double[] vertices) =>
+            WriteMesh(grdecl_write_stl, "STL", path, vertices);
+
+        public static void WriteObj(string path, double[] vertices) =>
+            WriteMesh(grdecl_write_obj, "OBJ", path, vertices);
+
+        public static void WritePly(string path, double[] vertices) =>
+            WriteMesh(grdecl_write_ply, "PLY", path, vertices);
+
+        private delegate int WriteMeshFn(string path, ref Mesh mesh);
+
+        private static void WriteMesh(WriteMeshFn writer, string format,
+                                      string path, double[] vertices)
         {
             IntPtr buffer = Marshal.AllocHGlobal(checked(vertices.Length * sizeof(double)));
             try
             {
                 Marshal.Copy(vertices, 0, buffer, vertices.Length);
                 var mesh = new Mesh { vertices = buffer, triangle_count = vertices.Length / 9 };
-                if (grdecl_write_stl(path, ref mesh) != 1)
-                    throw new InvalidOperationException(LastError());
+                if (writer(path, ref mesh) != 1)
+                    throw new InvalidOperationException(
+                        format + ": " + LastError());
             }
             finally
             {

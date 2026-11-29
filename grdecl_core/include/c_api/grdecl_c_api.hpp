@@ -50,6 +50,8 @@ GRDECL_API int grdecl_build_print_mesh(const char* deck_path,
 GRDECL_API void grdecl_free_mesh(GrdeclMeshC* mesh);
 
 GRDECL_API int grdecl_write_stl(const char* path, const GrdeclMeshC* mesh);
+GRDECL_API int grdecl_write_obj(const char* path, const GrdeclMeshC* mesh);
+GRDECL_API int grdecl_write_ply(const char* path, const GrdeclMeshC* mesh);
 
 // Текст последней ошибки для логирования в Petrel.
 GRDECL_API const char* grdecl_last_error();

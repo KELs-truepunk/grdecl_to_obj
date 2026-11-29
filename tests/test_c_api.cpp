@@ -94,6 +94,16 @@ int main() {
         check(fs::exists(stl) && fs::file_size(stl) ==
                   static_cast<uintmax_t>(84 + 50 * mesh.triangle_count),
               "c_api: STL size");
+
+        const fs::path obj = dir / "body.obj";
+        check(grdecl_write_obj(obj.string().c_str(), &mesh) == 1,
+              std::string("c_api: OBJ written (") + grdecl_last_error() + ")");
+        check(fs::exists(obj) && fs::file_size(obj) > 0, "c_api: OBJ size");
+
+        const fs::path ply = dir / "body.ply";
+        check(grdecl_write_ply(ply.string().c_str(), &mesh) == 1,
+              std::string("c_api: PLY written (") + grdecl_last_error() + ")");
+        check(fs::exists(ply) && fs::file_size(ply) > 0, "c_api: PLY size");
     }
     grdecl_free_mesh(&mesh);
     check(mesh.vertices == nullptr && mesh.triangle_count == 0,

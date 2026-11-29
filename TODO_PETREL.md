@@ -28,7 +28,7 @@
     частей активных ячеек;
   - печатный меш: transform, clip с крышкой, удаление связных компонентов.
 - Плагин Petrel: C# Ocean 2018, dockable-панель внутри Petrel, 3D-превью,
-  вызов `grdecl_core.dll` через P/Invoke, сохранение STL на диск.
+  вызов `grdecl_core.dll` через P/Invoke, сохранение STL / OBJ / PLY на диск.
 - Qt-окно в Petrel не переносим. Standalone-просмотрщик остаётся отдельным.
 - `ach/` только читаем, не изменяем.
 - Petrel 2018 SDK и VM пока отсутствуют; плагин готовим кодом и инструкцией,
@@ -169,10 +169,10 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - [x] выбор кода;
   - [x] параметры печати;
   - [x] лог, `ProgressBar` и кнопка «Отмена»;
-  - [x] 3D-превью (GDI+, вращение мышью).
+  - [x] 3D-превью (GDI+, вращение мышью, зум колесом, масштаб под размер панели).
 - [ ] Чтение grid/property напрямую из Petrel data model (сейчас файлы на диске).
 - [x] P/Invoke `grdecl_core.dll` (x64, cdecl) — цель `grdecl_core_shared` в CMake.
-- [x] Сохранение STL на диск.
+- [x] Экспорт меша на диск: STL, OBJ, PLY (`grdecl_write_stl/obj/ply` в C API).
 - [x] Сборка `.pip` (`PluginPackager.exe /p`, 87 КБ, `Plugin.xml` + manifest + DLL).
 - [x] Скрипт установки без Plugin Manager: `petrel/install_plugin.ps1`
       (распаковка `.pip`, копирование в `Extensions\GrdeclPlugin`, запись в
@@ -180,7 +180,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Проверить появление окна `GRDECL` внутри Petrel 2018.2 — окно открывается
       через **View → Window**, панель пристыковывается (лог
       `%TEMP%\GrdeclPlugin.log`).
-- [ ] Проверить в Petrel полный цикл: deck → свойство → «Построить» → STL.
+- [ ] Проверить в Petrel полный цикл: deck → свойство → «Построить» → STL/OBJ/PLY.
 - [x] Инструкция для VM: `petrel/README.md`.
 - [x] Fallback: standalone-харнесс `Program.cs` позволяет проверить панель без Petrel.
 
@@ -202,7 +202,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Редактор не ломает watertight печатного меша (проверено в тесте).
 - [ ] Ocean-плагин собирается на Windows с Ocean SDK 2018.
 - [x] Плагин загружается в Petrel и открывает панель.
-- [ ] Плагин внутри Petrel проходит цикл deck → свойство → STL.
+- [ ] Плагин внутри Petrel проходит цикл deck → свойство → STL/OBJ/PLY.
 - [x] Есть инструкция для повторной сборки на VM (`petrel/README.md`).
 
 ## 9. Риски
