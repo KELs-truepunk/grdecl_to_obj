@@ -44,8 +44,8 @@ namespace GrdeclPlugin
 
         protected override ToggleWindowTypeSupport CanShowTypeCore(Type domainObjType)
         {
-            // 0 = окно доступно всегда (см. IL ToggleWindow.CanShowObject).
-            return default(ToggleWindowTypeSupport);
+            // Окно-инструмент доступно всегда (All = 0, Some = 1, None = 2).
+            return ToggleWindowTypeSupport.All;
         }
 
         protected override bool CanShowObjectCore(object domainObj) => false;

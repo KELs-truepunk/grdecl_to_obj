@@ -82,6 +82,7 @@
     <Compile Include="GrdeclPanel.cs" />
     <Compile Include="GrdeclModule.cs" />
     <Compile Include="GrdeclWindow.cs" />
+    <Compile Include="PluginEntity.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
