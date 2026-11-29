@@ -3,18 +3,22 @@ project(grdecl_viewer LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_AUTOMOC ON) # Автоматическая обработка сигналов/слотов Qt
 
-# Ищем библиотеки
-find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
-find_package(VTK REQUIRED COMPONENTS
-    CommonCore
-    CommonDataModel
-    RenderingCore
-    RenderingOpenGL2
-    InteractionStyle
-    GUISupportQt
-)
+# GUI не нужен для сборки ядра и DLL для Petrel: на Windows Qt/VTK не ставим.
+option(GRDECL_BUILD_GUI "Build Qt6/VTK viewer" ON)
+
+if(GRDECL_BUILD_GUI)
+    set(CMAKE_AUTOMOC ON) # Автоматическая обработка сигналов/слотов Qt
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
+    find_package(VTK REQUIRED COMPONENTS
+        CommonCore
+        CommonDataModel
+        RenderingCore
+        RenderingOpenGL2
+        InteractionStyle
+        GUISupportQt
+    )
+endif()
 
 enable_testing()
 
@@ -39,25 +43,27 @@ if(WIN32)
 endif()
 
 # GUI на Qt6 + VTK.
-add_executable(grdecl_viewer
-    main.cpp
-    src/main_window/main_window.cpp
-)
+if(GRDECL_BUILD_GUI)
+    add_executable(grdecl_viewer
+        main.cpp
+        src/main_window/main_window.cpp
+    )
 
-target_include_directories(grdecl_viewer PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(grdecl_viewer PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
-target_link_libraries(grdecl_viewer PRIVATE
-    grdecl_core
-    Qt6::Widgets
-    Qt6::Concurrent
-    ${VTK_LIBRARIES}
-)
+    target_link_libraries(grdecl_viewer PRIVATE
+        grdecl_core
+        Qt6::Widgets
+        Qt6::Concurrent
+        ${VTK_LIBRARIES}
+    )
 
-# Это нужно для того, чтобы VTK понимал Qt (в новых версиях VTK)
-vtk_module_autoinit(
-    TARGETS grdecl_viewer
-    MODULES ${VTK_LIBRARIES}
-)
+    # Это нужно для того, чтобы VTK понимал Qt (в новых версиях VTK)
+    vtk_module_autoinit(
+        TARGETS grdecl_viewer
+        MODULES ${VTK_LIBRARIES}
+    )
+endif()
 
 # Консольная проверка ядра без GUI.
 add_executable(grdecl_cli cli/grdecl_cli.cpp)
