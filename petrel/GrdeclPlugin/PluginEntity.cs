@@ -4,9 +4,15 @@
 //
 // PluginPackager.exe /p ищет в сборке наследника Slb.Ocean.Core.Plugin —
 // без него выдаёт "No plug-ins are added" и не создаёт .pip.
-// Образец — Slb.Exploration.Gpm.Ocean.PluginEntity из GPM.pip:
-//   .class ... extends [Slb.Ocean.Core]Slb.Ocean.Core.Plugin
+//
+// Сигнатуры сверены по IL Slb.Ocean.Core.dll (Petrel 2018.2):
+//   PluginIdentifier   .ctor(string id, Version version)
+//   ModuleReference    .ctor(Type moduleType)
+//   ModuleTrust        .ctor(string name)  // "Default"
+//   Plugin.PluginUri   -> System.Uri
+//   Plugin.Trust       -> ModuleTrust
 // -----------------------------------------------------------------------------
+using System;
 using System.Collections.Generic;
 using Slb.Ocean.Core;
 
@@ -14,6 +20,8 @@ namespace GrdeclPlugin
 {
     public sealed class PluginEntity : Plugin
     {
+        private static readonly Version PluginVersion = new Version(1, 0, 0);
+
         public override string Name => "GRDECL print";
 
         public override string Description =>
@@ -23,22 +31,23 @@ namespace GrdeclPlugin
 
         public override string Contact => "KELs";
 
-        public override string PluginUri => "https://github.com/KELs-truepunk/grdecl_to_obj";
+        public override Uri PluginUri =>
+            new Uri("https://github.com/KELs-truepunk/grdecl_to_obj");
 
-        public override string PluginId => "://GrdeclPlugin/GrdeclPlugin/1.0.0";
+        public override PluginIdentifier PluginId =>
+            new PluginIdentifier("GrdeclPlugin", PluginVersion);
 
         public override string ImageResourceName => string.Empty;
 
         public override string AppVersion => "2018.2";
 
-        public override string Trust => "Default";
+        public override ModuleTrust Trust => new ModuleTrust("Default");
 
-        public override IEnumerable<string> Modules => new[]
-        {
-            typeof(GrdeclModule).AssemblyQualifiedName
-        };
+        public override IEnumerable<ModuleReference> Modules =>
+            new[] { new ModuleReference(typeof(GrdeclModule)) };
 
-        public override IEnumerable<PluginFile> Dependencies => new PluginFile[0];
+        public override IEnumerable<PluginIdentifier> Dependencies =>
+            new List<PluginIdentifier>();
     }
 }
 #endif
