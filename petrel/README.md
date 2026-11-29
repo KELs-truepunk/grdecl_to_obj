@@ -99,29 +99,31 @@ copy /Y grdecl_core.dll GrdeclPlugin\
 ## Установка в Petrel (без Plugin Manager)
 
 `PluginPackager.exe /m` на этой VM не находит путь назначения, поэтому
-используем скрипт: он распаковывает `.pip`, кладёт файлы в папку сборки
-(`...\bin\x64\Release\GrdeclPlugin`) и регистрирует плагин в
+используем скрипт: он распаковывает `.pip`, кладёт файлы в
+`<Petrel>\Extensions\GrdeclPlugin` и регистрирует плагин в
 `C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml`
 (с бэкапом, повторный запуск безопасен).
 
-> Важно: `PluginPackager.exe` **не собирает** `.pip`, если такая же сборка уже
-> лежит в `Petrel\Extensions` и отличается от новой. Поэтому `CodeBase` держим
-> вне каталога Petrel, а старую папку `Extensions\GrdeclPlugin` (если она
-> осталась от ручной установки) удаляем один раз:
+> Важно: Petrel грузит плагины только из своего каталога `Extensions`.
+> При этом `PluginPackager.exe` **не собирает** `.pip`, если такая же сборка
+> уже лежит в `Extensions` и отличается от новой. Поэтому для пересборки
+> используй `petrel\package.cmd` — он сам удаляет старую установленную копию
+> перед упаковкой.
+
+Полный цикл пересборки:
 
 ```cmd
-rmdir /S /Q "C:\Program Files\Schlumberger\Petrel 2018\Extensions\GrdeclPlugin"
-```
-
-Petrel должен быть закрыт; PowerShell — от администратора:
-
-```powershell
+C:\work\grdecl\petrel\package.cmd
 powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\install_plugin.ps1
 ```
 
-Параметры: `-PipPath`, `-InstallDir`, `-PetrelHome`, `-Settings`.
+`package.cmd` требует консоль администратора (удаляет папку в Program Files);
+Petrel должен быть закрыт.
 
-После запуска Petrel открой **View → Windows** (или меню **Window**) → `GRDECL`.
+Параметры установщика: `-PipPath`, `-InstallDir`, `-PetrelHome`, `-Settings`.
+
+После запуска Petrel открой **View → Windows** (или меню **Window**) → `GRDECL`
+(пункт может называться `GrdeclPrintWindow` — это `ToggleWindowManifest.Id`).
 Если окна нет, смотри лог:
 
 ```bat
