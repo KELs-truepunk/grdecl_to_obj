@@ -84,15 +84,20 @@ try {
     }
 
     # CodeBase -> каталог, куда скопированы файлы (как у GPM/RokDoc).
-    $codeBase = $pluginNode.SelectSingleNode("CodeBase")
-    if (-not $codeBase) {
-        $codeBase = $pluginDoc.CreateElement("CodeBase")
+    # Ставим перед StartMode, чтобы порядок элементов совпадал с записями Petrel.
+    $startModeNode = $pluginNode.SelectSingleNode("StartMode")
+    $oldCodeBase = $pluginNode.SelectSingleNode("CodeBase")
+    if ($oldCodeBase) { [void]$pluginNode.RemoveChild($oldCodeBase) }
+    $codeBase = $pluginDoc.CreateElement("CodeBase")
+    $codeBase.InnerText = (Resolve-Path $InstallDir).Path
+    if ($startModeNode) {
+        [void]$pluginNode.InsertBefore($codeBase, $startModeNode)
+    } else {
         [void]$pluginNode.AppendChild($codeBase)
     }
-    $codeBase.InnerText = (Resolve-Path $InstallDir).Path
 
     # StartMode/StartupAction, если упаковщик их не добавил.
-    if (-not $pluginNode.SelectSingleNode("StartMode")) {
+    if (-not $startModeNode) {
         $node = $pluginDoc.CreateElement("StartMode"); $node.InnerText = "Startup"
         [void]$pluginNode.AppendChild($node)
     }
