@@ -156,10 +156,11 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 ## 6. Этап 4. Плагин Petrel 2018 (Ocean)
 
 - [x] Создать `petrel/GrdeclPlugin` (C#): csproj, P/Invoke, панель, превью, харнесс.
-- [ ] Целевой framework и версия Ocean SDK — уточнить на VM
-  (Petrel 2018.1 / 2018.2, x64, .NET Framework 4.7.2 — предположение).
-- [ ] Ocean module + ribbon-вкладка «GRDECL» (заготовка в `GrdeclModule.cs`,
-  registration-код дописать по реальному SDK).
+- [x] Целевой framework: **v4.6.1** (Petrel 2018.2), Ocean-сборки из
+  `C:\Program Files\Schlumberger\Petrel 2018\Public`.
+- [x] Ocean module (`PetrelModule`, `[assembly: ModuleAttribute]`) и dockable-окно
+  (`ToggleWindow` → `GrdeclWindow`), регистрация через `IToggleWindowService`.
+  Окно открывается через меню Window; ribbon-кнопка — позже.
 - [x] Dockable-панель (WinForms UserControl):
   - [x] выбор deck (`.GRDECL`);
   - [x] выбор дискретного свойства (файл, авто-поиск в `paramaters/`);
@@ -206,3 +207,46 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [ ] Большие сетки: память обычного режима (`24 float` на активную ячейку)
       и скорость voxel-сэмплинга.
 - [ ] `ach/` нельзя изменять.
+
+## 10. Проверено на Windows VM (2026-11-29)
+
+- Petrel 2018.2 (build `18.2.0.5333`), `C:\Program Files\Schlumberger\Petrel 2018`.
+- Ocean-сборки лежат в `Public\`: `Slb.Ocean.Core.dll`, `Slb.Ocean.Petrel.dll`,
+  `Slb.Ocean.Petrel.UI.Controls.dll`, `Slb.Ocean.Petrel.UI.Wpf.Controls.dll`,
+  `Slb.Ocean.Petrel.Configuration.dll`.
+- Целевой .NET: `Slb.Ocean.Core` → v4.5, `Slb.Ocean.Petrel`/`Petrel.exe` → **v4.6.1**.
+  Targeting pack v4.6.1 установлен.
+- Toolchain: MSVC 19.44 (VS 2022 Build Tools 17.14), MSBuild 17.14, CMake 4.5.1,
+  Git 2.56.
+- `cmake -DGRDECL_BUILD_GUI=OFF` собирает `grdecl_core.dll` и `grdecl_cli.exe`
+  без правок исходников (POSIX-заголовков в ядре нет).
+- `dumpbin /exports` → 5 символов: `grdecl_build_print_mesh`,
+  `grdecl_find_property_file`, `grdecl_free_mesh`, `grdecl_last_error`,
+  `grdecl_write_stl`; имена совпадают с `NativeCore.cs`.
+- Standalone-харнесс собран (`msbuild ... /p:OutputPath=bin\x64\Release\`),
+  открывается и строит `ach`: 211 664 треугольника.
+- Упаковщик: `PluginPackager.exe` (`/p` pack, `/g` meta, `/m` merge, `/h` help).
+  `.pip` = zip: `Plugin.xml` + `<Assembly>_Manifest.xml` + DLL.
+- Ocean API: `ModuleAttribute(Type)` на уровне assembly, `PetrelModule.OnLoad`,
+  `ModuleManifest.Add(Manifest)`, `ToggleWindowManifest { Id, Factory }`,
+  `IToggleWindowService.Add/Remove`, `CommandManifest.Create(...)`.
+- [ ] Осталось уточнить: значения `ToggleWindowTypeSupport`, базовый тип
+      `PluginEntity` (GPM), расположение `IPlugin`, члены `SimpleCommandHandler`.
+
+## 11. UI-стиль плагина (макет Canva)
+
+Заказчик пришлёт проект из Canva; по нему делаем оформление панели плагина
+(и standalone-харнесса заодно).
+
+- [ ] Получить макет Canva (ссылка/экспорт) и зафиксировать палитру: hex-цвета,
+      шрифты, радиусы, отступы, состояния кнопок.
+- [ ] Выбрать реализацию: **WPF `UserControl` через `ElementHost`** (основной
+      вариант, полный XAML) vs кастомная отрисовка WinForms.
+- [ ] 3D-превью оставить на GDI+ внутри `WindowsFormsHost` — WPF `Viewport3D`
+      не тянет 200k+ треугольников.
+- [ ] Вынести тему в `petrel/GrdeclPlugin/Theme.cs` / `Theme.xaml`
+      (две палитры: тёмная и светлая тема Petrel).
+- [ ] Стилизовать: поля ввода, кнопки, прогрессбар, лог, чекбоксы, спинбоксы.
+- [ ] Проверить шрифты: только системные или приложить файл + лицензию.
+- [ ] Собрать standalone-харнесс со стилем и приложить скриншот в `petrel/`.
+- [ ] Перенести тот же стиль в dockable-панель Petrel и проверить в 2018.2.

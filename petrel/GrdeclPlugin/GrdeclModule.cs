@@ -1,31 +1,87 @@
 #if OCEAN_SDK
 // -----------------------------------------------------------------------------
-// Ocean 2018 module. Точные имена базовых классов, атрибутов и методов регистрации
-// нужно сверить с Ocean SDK, установленным на Windows VM с Petrel 2018.
-// Схема: зарегистрировать dockable-панель с GrdeclPanel и кнопку на ribbon,
-// которая эту панель показывает. Qt-окно standalone-просмотрщика сюда не переносим.
+// Ocean-модуль Petrel 2018.2.
+//
+// Проверено по IL из C:\Program Files\Schlumberger\Petrel 2018\Public:
+//   Slb.Ocean.Core.ModuleAttribute(Type)      — атрибут уровня assembly;
+//   Slb.Ocean.Petrel.Extensibility.PetrelModule — OnLoad(ModuleManifest)
+//                                                 абстрактный, On* — virtual;
+//   ModuleManifest.Add(Manifest)              — регистрация манифестов;
+//   ToggleWindowManifest { Id, Factory }      — описание dockable-окна;
+//   IToggleWindowService.Add/Remove           — сервис окон.
+//
+// Панель появляется в меню Window (View → Windows) Petrel.
+// Кнопку на ribbon добавим отдельно, когда уточним CommandManifest.
 // -----------------------------------------------------------------------------
 using System;
-using Ocean.Core;
-using Petrel.GuiFramework;
+using System.Diagnostics;
+using Slb.Ocean.Core;
+using Slb.Ocean.Petrel.Extensibility;
+using Slb.Ocean.Petrel.UI;
+
+[assembly: ModuleAttribute(typeof(GrdeclPlugin.GrdeclModule))]
 
 namespace GrdeclPlugin
 {
-    public sealed class GrdeclModule : OceanModule
+    public sealed class GrdeclModule : PetrelModule
     {
-        private GrdeclPanel panel;
+        private IToggleWindowService windowService;
+        private ToggleWindowManifest windowManifest;
 
-        public override void Initialize(OceanApplication application)
+        /// <summary>
+        /// Вызывается при загрузке модуля. Здесь регистрируются команды
+        /// (CommandManifest) — пока их нет.
+        /// </summary>
+        protected override void OnLoad(ModuleManifest manifest)
         {
-            panel = new GrdeclPanel();
+            Debug.WriteLine("GrdeclModule: OnLoad");
+        }
 
-            // TODO(Ocean SDK 2018): заменить на реальный вызов регистрации панели.
-            // Примерный вид (уточнить по SDK):
-            // var shell = application.GetService<IShell>();
-            // shell.AddDockPanel(new DockPanelInfo("GRDECL", "GRDECL 3D print"), panel);
-            // application.Ribbon.AddButton("GRDECL", "Печатная модель", () => shell.Show(panel));
+        /// <summary>
+        /// Фаза построения UI: регистрируем dockable-окно.
+        /// </summary>
+        protected override void OnIntegratePresentation(ModuleContext context)
+        {
+            try
+            {
+                windowService = CoreSystem.GetService<IToggleWindowService>();
+                if (windowService == null)
+                {
+                    Debug.WriteLine("GrdeclModule: IToggleWindowService не найден");
+                    return;
+                }
 
-            Console.WriteLine("GRDECL Ocean module initialized. Panel created.");
+                windowManifest = new ToggleWindowManifest
+                {
+                    Id = "GrdeclPrintWindow",
+                    Factory = () => new GrdeclWindow()
+                };
+                windowService.Add(windowManifest);
+                Debug.WriteLine("GrdeclModule: окно GRDECL зарегистрировано");
+            }
+            catch (Exception ex)
+            {
+                // Модуль не должен ронять Petrel при старте.
+                Debug.WriteLine("GrdeclModule: ошибка регистрации окна: " + ex);
+            }
+        }
+
+        protected override void OnDisintegrate(ModuleContext context)
+        {
+            try
+            {
+                if (windowService != null && windowManifest != null)
+                    windowService.Remove(windowManifest);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("GrdeclModule: ошибка удаления окна: " + ex);
+            }
+            finally
+            {
+                windowManifest = null;
+                windowService = null;
+            }
         }
     }
 }
