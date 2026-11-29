@@ -1,95 +1,133 @@
-﻿# Устанавливает GrdeclPlugin в Petrel 2018.2 без Plugin Manager.
+﻿# Installs GrdeclPlugin into Petrel 2018.2 without the Plugin Manager.
 #
-# Что делает:
-#   1) распаковывает GrdeclPlugin.pip во временный каталог;
-#   2) копирует DLL/манифест/Plugin.xml в <Petrel>\Extensions\GrdeclPlugin;
-#   3) добавляет <Plugin> в PluginManagerSettings.xml (ProgramData), с бэкапом.
+# What it does:
+#   1) extracts GrdeclPlugin.pip into a temp folder;
+#   2) copies DLL / manifest / Plugin.xml into <Petrel>\Extensions\GrdeclPlugin;
+#   3) registers the <Plugin> entry in BOTH plugin settings files:
+#        - %APPDATA%\Schlumberger\Petrel\2018\PluginManagerSettings.xml   (per-user)
+#        - C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml (machine)
+#      (backups are created, re-running is safe)
 #
-# Запускать в PowerShell от имени администратора, Petrel должен быть закрыт.
+# Run in PowerShell as administrator, Petrel must be closed:
 #
 #   powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\install_plugin.ps1
 #
-# Параметры можно переопределить:
-#   -PipPath D:\build\GrdeclPlugin.pip
-#   -InstallDir "C:\Program Files\Schlumberger\Petrel 2018\Extensions\GrdeclPlugin"
+# Parameters:
+#   -PipPath  path to GrdeclPlugin.pip
+#   -InstallDir  plugin folder (default <Petrel>\Extensions\GrdeclPlugin)
 #
-# Плагин ставится в <Petrel>\Extensions\GrdeclPlugin — Petrel грузит плагины
-# только оттуда. Перед повторной упаковкой запускай petrel\package.cmd:
-# он удаляет старую установленную копию, иначе PluginPackager ругается
+# Why Extensions: Petrel loads plug-ins only from its own Extensions folder.
+# Before re-packing run petrel\package.cmd: it removes the installed copy,
+# otherwise PluginPackager fails with
 # "conflicts with the same library in .\Extensions\GrdeclPlugin".
 #
 param(
-    [string]$PetrelHome = "C:\Program Files\Schlumberger\Petrel 2018",
-    [string]$PipPath    = "C:\work\grdecl\petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.pip",
-    [string]$InstallDir = "",
-    [string]$Settings   = "C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml"
+    [string]$PetrelHome    = "C:\Program Files\Schlumberger\Petrel 2018",
+    [string]$PipPath       = "C:\work\grdecl\petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.pip",
+    [string]$InstallDir    = "",
+    [string]$MachineSettings = "C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml",
+    [string]$UserSettings    = "$env:APPDATA\Schlumberger\Petrel\2018\PluginManagerSettings.xml"
 )
 
 $ErrorActionPreference = "Stop"
 
-function Fail($msg) { Write-Host "ОШИБКА: $msg" -ForegroundColor Red; exit 1 }
+function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 
 if (-not $InstallDir) {
     $InstallDir = Join-Path $PetrelHome "Extensions\GrdeclPlugin"
 }
 
-# 0. Права администратора (пишем в Program Files и ProgramData).
+# 0. Administrator rights (we write to Program Files and ProgramData).
 $identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Fail "запусти PowerShell от имени администратора."
+    Fail "run PowerShell as administrator."
 }
 
-# 1. Проверки путей.
-if (-not (Test-Path $PetrelHome)) { Fail "нет каталога Petrel: $PetrelHome" }
-if (-not (Test-Path $PipPath))    { Fail "нет пакета: $PipPath (собери .pip через PluginPackager)" }
-if (-not (Test-Path $Settings))   { Fail "нет $Settings" }
+# 1. Sanity checks.
+if (-not (Test-Path $PetrelHome)) { Fail "Petrel folder not found: $PetrelHome" }
+if (-not (Test-Path $PipPath))    { Fail "package not found: $PipPath (build it with PluginPackager)" }
 
-# 2. Бэкап настроек.
-$stamp  = Get-Date -Format "yyyyMMdd-HHmmss"
-$backup = "$Settings.bak-$stamp"
-Copy-Item $Settings $backup
-Write-Host "Бэкап: $backup"
-
-# 3. Распаковка .pip (это zip) во временный каталог.
+# 2. Extract the .pip (a zip) into a temp folder.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $tmp = Join-Path $env:TEMP ("grdecl_pip_" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
+
+function Register-Plugin($settingsPath, $pluginNode, $pluginId) {
+    if (-not (Test-Path $settingsPath)) {
+        $dir = Split-Path $settingsPath -Parent
+        if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $skeleton = @"
+<?xml version="1.0" encoding="utf-8"?>
+<OceanApplicationShell>
+  <ApplicationShell>
+    <Name>Petrel</Name>
+    <Version>2018.2 </Version>
+    <InstallPath>$PetrelHome</InstallPath>
+    <InstalledPlugins />
+    <DefaultDirectory Name="Default" Location="$PetrelHome\Extensions" />
+  </ApplicationShell>
+</OceanApplicationShell>
+"@
+        Set-Content -Path $settingsPath -Value $skeleton -Encoding UTF8
+        Write-Host "Created $settingsPath"
+    }
+
+    $stamp  = Get-Date -Format "yyyyMMdd-HHmmss"
+    Copy-Item $settingsPath "$settingsPath.bak-$stamp"
+    Write-Host "Backup: $settingsPath.bak-$stamp"
+
+    [xml]$settingsDoc = Get-Content $settingsPath -Raw
+    $installed = $settingsDoc.SelectSingleNode("//InstalledPlugins")
+    if (-not $installed) { Fail "no <InstalledPlugins> in $settingsPath" }
+
+    foreach ($old in @($installed.SelectNodes("Plugin"))) {
+        $oldId = $old.SelectSingleNode("PluginId")
+        if ($oldId -and $oldId.InnerText -eq $pluginId) {
+            [void]$installed.RemoveChild($old)
+            Write-Host "  removed old entry $pluginId"
+        }
+    }
+
+    $imported = $settingsDoc.ImportNode($pluginNode, $true)
+    [void]$installed.AppendChild($imported)
+    $settingsDoc.Save($settingsPath)
+    Write-Host "  registered $pluginId in $settingsPath"
+}
 
 try {
     [System.IO.Compression.ZipFile]::ExtractToDirectory($PipPath, $tmp)
 
     $pluginXmlPath = Join-Path $tmp "Plugin.xml"
-    if (-not (Test-Path $pluginXmlPath)) { Fail "в .pip нет Plugin.xml" }
+    if (-not (Test-Path $pluginXmlPath)) { Fail "no Plugin.xml inside the .pip" }
 
-    # 4. Копируем содержимое пакета в каталог расширения Petrel.
+    # 3. Copy the package into the Petrel Extensions folder.
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     Copy-Item (Join-Path $tmp "*") $InstallDir -Recurse -Force
-    Write-Host "Файлы скопированы в: $InstallDir"
+    Write-Host "Files copied to: $InstallDir"
     Get-ChildItem $InstallDir | ForEach-Object {
         Write-Host ("  {0}  {1}" -f $_.Name, $_.Length)
     }
 
-    # 5. Читаем Plugin.xml. Упаковщик кладёт <InstalledPlugins><Plugin>...
+    # 4. Read the <Plugin> node from Plugin.xml.
     [xml]$pluginDoc = Get-Content $pluginXmlPath -Raw
     $pluginNode =
         if ($pluginDoc.DocumentElement.Name -eq "Plugin") { $pluginDoc.DocumentElement }
         else { $pluginDoc.SelectSingleNode("//Plugin") }
-    if (-not $pluginNode) { Fail "в Plugin.xml нет элемента <Plugin>" }
+    if (-not $pluginNode) { Fail "no <Plugin> element in Plugin.xml" }
 
     $idNode = $pluginNode.SelectSingleNode("PluginId")
-    if (-not $idNode) { Fail "в Plugin.xml нет <PluginId>" }
+    if (-not $idNode) { Fail "no <PluginId> in Plugin.xml" }
     $pluginId = $idNode.InnerText
     Write-Host "PluginId: $pluginId"
 
-    # Trust: у GPM/RokDoc атрибут PublicKeyToken присутствует всегда.
+    # Trust: GPM/RokDoc always carry the PublicKeyToken attribute.
     $trust = $pluginNode.SelectSingleNode("Trust")
     if ($trust -and -not $trust.HasAttribute("PublicKeyToken")) {
         $trust.SetAttribute("PublicKeyToken", "")
     }
 
-    # CodeBase -> каталог, куда скопированы файлы (как у GPM/RokDoc).
-    # Ставим перед StartMode, чтобы порядок элементов совпадал с записями Petrel.
+    # CodeBase -> folder we just copied the files to.
     $startModeNode = $pluginNode.SelectSingleNode("StartMode")
     $oldCodeBase = $pluginNode.SelectSingleNode("CodeBase")
     if ($oldCodeBase) { [void]$pluginNode.RemoveChild($oldCodeBase) }
@@ -101,7 +139,6 @@ try {
         [void]$pluginNode.AppendChild($codeBase)
     }
 
-    # StartMode/StartupAction, если упаковщик их не добавил.
     if (-not $startModeNode) {
         $node = $pluginDoc.CreateElement("StartMode"); $node.InnerText = "Startup"
         [void]$pluginNode.AppendChild($node)
@@ -111,30 +148,18 @@ try {
         [void]$pluginNode.AppendChild($node)
     }
 
-    # 6. Регистрируем в настройках, заменяя прежнюю запись с тем же PluginId.
-    [xml]$settingsDoc = Get-Content $Settings -Raw
-    $installed = $settingsDoc.SelectSingleNode("//InstalledPlugins")
-    if (-not $installed) { Fail "в $Settings нет <InstalledPlugins>" }
-
-    foreach ($old in @($installed.SelectNodes("Plugin"))) {
-        $oldId = $old.SelectSingleNode("PluginId")
-        if ($oldId -and $oldId.InnerText -eq $pluginId) {
-            [void]$installed.RemoveChild($old)
-            Write-Host "Старая запись $pluginId удалена."
-        }
-    }
-
-    $imported = $settingsDoc.ImportNode($pluginNode, $true)
-    [void]$installed.AppendChild($imported)
-    $settingsDoc.Save($Settings)
+    # 5. Register in both settings files.
+    Register-Plugin $UserSettings $pluginNode $pluginId
+    Register-Plugin $MachineSettings $pluginNode $pluginId
 
     Write-Host ""
-    Write-Host "OK: $pluginId зарегистрирован." -ForegroundColor Green
-    Write-Host "Настройки: $Settings"
-    Write-Host "Лог плагина после запуска: $env:TEMP\GrdeclPlugin.log"
-    Write-Host "Открой Petrel -> View -> Windows (или меню Window) -> GRDECL."
+    Write-Host "OK: $pluginId registered." -ForegroundColor Green
+    Write-Host "Start Petrel, then: View -> Windows (or Window menu) -> GRDECL."
+    Write-Host "Plugin log: $env:TEMP\GrdeclPlugin.log"
     Write-Host ""
-    Write-Host "Откат: copy `"$backup`" `"$Settings`""
+    Write-Host "If the window does not appear, check the Plug-in Manager security level:"
+    Write-Host "  Petrel -> File -> System -> Plug-in Manager -> Security tab,"
+    Write-Host "  allow unsigned / locally developed plug-ins."
 }
 finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
