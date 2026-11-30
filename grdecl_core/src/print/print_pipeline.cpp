@@ -13,6 +13,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <queue>
 #include <string>
 #include <vector>
@@ -40,8 +41,11 @@ void report(const grdecl_core::ProgressCallback& progress,
 grdecl_core::ProgressCallback make_monotonic(
     const grdecl_core::ProgressCallback& callback) {
     if (!callback) return {};
+    // polygonize звонит callback из нескольких потоков — защищаем last мьютексом.
     auto last = std::make_shared<double>(-1.0);
-    return [callback, last](const char* stage, double fraction) {
+    auto mutex = std::make_shared<std::mutex>();
+    return [callback, last, mutex](const char* stage, double fraction) {
+        std::lock_guard<std::mutex> lock(*mutex);
         if (fraction < *last) fraction = *last;
         *last = fraction;
         return callback(stage, fraction);
@@ -450,22 +454,34 @@ PrintResult build_print_mesh(const std::string& deck_path,
     const size_t total_cells = static_cast<size_t>(dims[0]) *
                                static_cast<size_t>(dims[1]) *
                                static_cast<size_t>(dims[2]);
-    auto parse_deck_keyword = [&](const char* keyword, const char* stage,
-                                  double lo, double hi, size_t expected) {
-        deck.set_progress([&, stage, lo, hi](const char*, double fraction) {
-            report(progress, stage, lo, hi, fraction);
-            return true;
-        }, expected);
-        return deck.parse_keyword(keyword);
-    };
-    auto coords = parse_deck_keyword(
-        "COORD", "parse COORD", 0.05, 0.07,
+    // Раньше каждый keyword читал deck заново — три полных прохода.
+    // Теперь COORD/ZCORN/ACTNUM разбираются за один проход по файлам.
+    std::vector<Parser::KeywordRequest> deck_requests(3);
+    deck_requests[0].keyword = "COORD";
+    deck_requests[0].expected_values =
         6ull * (static_cast<size_t>(dims[0]) + 1) *
-              (static_cast<size_t>(dims[1]) + 1));
-    auto zcorn = parse_deck_keyword("ZCORN", "parse ZCORN", 0.07, 0.20,
-                                   8ull * total_cells);
-    auto actnum = parse_deck_keyword("ACTNUM", "parse ACTNUM", 0.20, 0.25,
-                                     total_cells);
+              (static_cast<size_t>(dims[1]) + 1);
+    deck_requests[1].keyword = "ZCORN";
+    deck_requests[1].expected_values = 8ull * total_cells;
+    deck_requests[2].keyword = "ACTNUM";
+    deck_requests[2].expected_values = total_cells;
+
+    auto deck_progress = [&](const char* stage, double fraction) {
+        const std::string name(stage);
+        double lo = 0.05, hi = 0.25;
+        if (name == "parse COORD") { lo = 0.05; hi = 0.07; }
+        else if (name == "parse ZCORN") { lo = 0.07; hi = 0.20; }
+        else if (name == "parse ACTNUM") { lo = 0.20; hi = 0.25; }
+        report(progress, stage, lo, hi, fraction);
+        return true;
+    };
+    if (!deck.parse_keywords(deck_requests, deck_progress)) {
+        result.error = "COORD/ZCORN/ACTNUM are missing in " + deck_path;
+        return result;
+    }
+    auto coords = std::move(deck_requests[0].values);
+    auto zcorn = std::move(deck_requests[1].values);
+    auto actnum = std::move(deck_requests[2].values);
     if (actnum.empty()) {
         result.error = "ACTNUM is missing in " + deck_path;
         return result;
@@ -483,25 +499,42 @@ PrintResult build_print_mesh(const std::string& deck_path,
     }
     report(progress, "load property", 0.25, 0.26, 1.0);
 
-    auto parse_property_keyword = [&](const std::string& name) {
-        property.set_progress([&](const char*, double fraction) {
+    auto parse_property_keywords = [&](const std::vector<std::string>& names) {
+        std::vector<Parser::KeywordRequest> requests;
+        requests.reserve(names.size());
+        for (const auto& name : names) {
+            Parser::KeywordRequest request;
+            request.keyword = name;
+            request.expected_values = total_cells;
+            requests.push_back(std::move(request));
+        }
+        auto callback = [&](const char* stage, double fraction) {
             report(progress, "parse property", 0.26, 0.30, fraction);
             return true;
-        }, total_cells);
-        return property.parse_keyword(name);
+        };
+        property.parse_keywords(requests, callback);
+        return requests;
     };
     std::string used_keyword = keyword;
-    auto categories = parse_property_keyword(used_keyword);
+    auto property_requests = parse_property_keywords({used_keyword});
+    std::vector<float> categories = std::move(property_requests[0].values);
     if (categories.empty()) {
         // Mel экспортирует свойство как SAT_ZONES, jurasic/ach — как FLUIDS.
-        for (const char* alternative : kPropertyKeywords) {
-            if (lower_copy(alternative) == lower_copy(used_keyword)) continue;
-            if (!property.has_keyword(alternative)) continue;
-            auto candidate = parse_property_keyword(alternative);
-            if (candidate.empty()) continue;
-            used_keyword = alternative;
-            categories = std::move(candidate);
-            break;
+        // Один проход на все кандидаты: раньше каждый пробовался отдельно.
+        std::vector<std::string> alternatives;
+        for (const char* candidate : kPropertyKeywords) {
+            if (lower_copy(candidate) == lower_copy(used_keyword)) continue;
+            if (!property.has_keyword(candidate)) continue;
+            alternatives.emplace_back(candidate);
+        }
+        if (!alternatives.empty()) {
+            auto candidates = parse_property_keywords(alternatives);
+            for (size_t i = 0; i < candidates.size(); ++i) {
+                if (candidates[i].values.empty()) continue;
+                used_keyword = alternatives[i];
+                categories = std::move(candidates[i].values);
+                break;
+            }
         }
     }
     if (categories.empty()) {

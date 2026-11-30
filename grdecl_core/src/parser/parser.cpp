@@ -1,6 +1,7 @@
 #include "parser/parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <climits>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -45,6 +47,16 @@ std::string_view next_token(std::string_view line, size_t& pos) {
     const size_t begin = pos;
     while (pos < line.size() && !is_space(line[pos])) ++pos;
     return line.substr(begin, pos - begin);
+}
+
+std::string lower_string(std::string_view text) {
+    std::string result;
+    result.reserve(text.size());
+    for (char c : text) {
+        result.push_back(static_cast<char>(
+            std::tolower(static_cast<unsigned char>(c))));
+    }
+    return result;
 }
 
 bool iequals(std::string_view left, std::string_view right) {
@@ -116,6 +128,23 @@ bool parse_int(std::string_view text, int& out) {
     return true;
 }
 
+// std::pow на каждом из 11M чисел ZCORN заметно дороже, чем таблица:
+// показатель почти всегда в диапазоне [-6, 6], но таблица дешевле и там.
+double pow10(int exponent) {
+    constexpr int kMin = -308, kMax = 308;
+    static const std::array<double, kMax - kMin + 1> table = [] {
+        std::array<double, kMax - kMin + 1> values{};
+        for (int i = kMin; i <= kMax; ++i) {
+            values[static_cast<size_t>(i - kMin)] = std::pow(10.0, i);
+        }
+        return values;
+    }();
+    if (exponent >= kMin && exponent <= kMax) {
+        return table[static_cast<size_t>(exponent - kMin)];
+    }
+    return exponent < kMin ? 0.0 : std::numeric_limits<double>::infinity();
+}
+
 // ECLIPSE использует Fortran-экспоненту: 1.5D+2 == 1.5E+2.
 // Разбор вручную не зависит от LC_NUMERIC (Qt ставит ru_RU, где разделитель
 // — запятая) и не создаёт std::string на каждое число.
@@ -174,7 +203,7 @@ bool parse_float(std::string_view text, float& out) {
     const long long decimal_exponent =
         static_cast<long long>(exponent) - fraction_digits;
     if (decimal_exponent > 308) return false;  // float всё равно переполнится.
-    double value = mantissa * std::pow(10.0, static_cast<double>(decimal_exponent));
+    double value = mantissa * pow10(static_cast<int>(decimal_exponent));
     if (negative) value = -value;
     if (!std::isfinite(value)) return false;
 
@@ -440,4 +469,129 @@ std::vector<float> Parser::parse_keyword(const std::string& keyword) const {
         if (!progress_(stage.c_str(), fraction)) throw grdecl_core::Cancelled();
     }
     return data;
+}
+
+// Один проход по всем секциям сразу. Состояние RLE (!) хранится отдельно для
+// каждого keyword: в GRDECL `n*` означает «повторить предыдущее значение
+// именно этого массива», а не предыдущего токена другого раздела.
+bool Parser::parse_keywords(
+    std::vector<KeywordRequest>& requests,
+    const grdecl_core::ProgressCallback& progress) const {
+    if (requests.empty()) return false;
+
+    struct State {
+        KeywordRequest* request;
+        float previous = 0.0f;
+        bool have_previous = false;
+    };
+
+    std::vector<State> states;
+    states.reserve(requests.size());
+    std::map<std::string, std::vector<size_t>> by_keyword;
+    for (size_t i = 0; i < requests.size(); ++i) {
+        requests[i].values.clear();
+        states.push_back({&requests[i], 0.0f, false});
+        by_keyword[lower_string(requests[i].keyword)].push_back(i);
+    }
+
+    auto append_token = [](State& state, std::string_view raw) {
+        auto& values = state.request->values;
+        const size_t limit = std::min(kMaxValues, values.max_size());
+        auto check_limit = [&](size_t count) {
+            if (count > limit - values.size()) {
+                throw std::runtime_error(
+                    "RLE value limit reached in keyword " +
+                    state.request->keyword + " (limit " +
+                    std::to_string(limit) + " values)");
+            }
+        };
+
+        const size_t star = raw.find('*');
+        if (star == std::string_view::npos) {
+            float value = 0.0f;
+            if (!parse_float(raw, value)) return;
+            check_limit(1);
+            values.push_back(value);
+            state.previous = value;
+            state.have_previous = true;
+            return;
+        }
+
+        size_t count = 0;
+        if (!parse_size(raw.substr(0, star), count) || count == 0) return;
+        const std::string_view value_token = raw.substr(star + 1);
+        float value = state.previous;
+        if (!value_token.empty()) {
+            if (!parse_float(value_token, value)) return;
+        } else if (!state.have_previous) {
+            return;
+        }
+        check_limit(count);
+        values.insert(values.end(), count, value);
+        state.previous = value;
+        state.have_previous = true;
+    };
+
+    size_t token_count = 0;
+    bool found_any = false;
+    for (const auto& source : source_files_) {
+        std::ifstream file(source.path, std::ios::binary);
+        if (!file.is_open()) continue;
+
+        std::string line;
+        size_t line_number = 1;
+        std::vector<size_t> active;
+        while (line_number < source.end_line && std::getline(file, line)) {
+            const size_t current_line = line_number++;
+            if (current_line < source.begin_line) continue;
+            strip_comment(line);
+            const std::string_view view(line);
+            size_t pos = 0;
+
+            if (active.empty()) {
+                const std::string_view first = next_token(view, pos);
+                if (first.empty()) continue;
+                const auto found = by_keyword.find(lower_string(first));
+                if (found == by_keyword.end()) continue;
+                active = found->second;
+                found_any = true;
+            }
+
+            while (true) {
+                const std::string_view token = next_token(view, pos);
+                if (token.empty()) break;
+                if (token == "/") {
+                    active.clear();
+                    break;
+                }
+                for (size_t index : active) {
+                    State& state = states[index];
+                    if (progress && (++token_count % 4096 == 0)) {
+                        const size_t expected = state.request->expected_values;
+                        const double fraction = expected > 0
+                            ? std::min(1.0, static_cast<double>(
+                                  state.request->values.size()) /
+                                  static_cast<double>(expected))
+                            : 0.0;
+                        const std::string stage = "parse " + state.request->keyword;
+                        if (!progress(stage.c_str(), fraction)) {
+                            throw grdecl_core::Cancelled();
+                        }
+                    }
+                    append_token(state, token);
+                }
+            }
+        }
+    }
+
+    if (progress) {
+        for (const State& state : states) {
+            if (state.request->expected_values == 0) continue;
+            const std::string stage = "parse " + state.request->keyword;
+            if (!progress(stage.c_str(), 1.0)) {
+                throw grdecl_core::Cancelled();
+            }
+        }
+    }
+    return found_any;
 }

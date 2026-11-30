@@ -42,6 +42,21 @@ public:
     // При превышении разумного лимита бросает std::runtime_error.
     std::vector<float> parse_keyword(const std::string& keyword) const;
 
+    // Один запрос на keyword. expected_values используется только для прогресса.
+    struct KeywordRequest {
+        std::string keyword;
+        size_t expected_values = 0;
+        std::vector<float> values; // заполняется результатом разбора
+    };
+
+    // Читает несколько keyword за один проход по файлам. Это ключевая
+    // оптимизация печатного пайплайна: COORD/ZCORN/ACTNUM/property раньше
+    // требовали четырёх полных проходов по одному и тому же deck.
+    // Порядок элементов requests сохраняется; уже накопленные values очищаются.
+    // progress вызывается со стадией "parse <keyword>" и долей этого keyword.
+    bool parse_keywords(std::vector<KeywordRequest>& requests,
+                        const grdecl_core::ProgressCallback& progress = {}) const;
+
 private:
     struct SourceRange {
         std::string path;

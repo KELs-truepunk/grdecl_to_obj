@@ -22,8 +22,14 @@ endif()
 
 enable_testing()
 
+# Полигонизация по z-слоям распараллелена std::thread. На MSVC дополнительная
+# библиотека не нужна, на Linux — это -pthread.
+find_package(Threads REQUIRED)
+
 # Ядро без Qt/VTK: парсер, геометрия, экспортёры.
 add_subdirectory(grdecl_core)
+target_link_libraries(grdecl_core_objects PUBLIC Threads::Threads)
+target_link_libraries(grdecl_core PUBLIC Threads::Threads)
 
 # DLL с плоским C API для P/Invoke из Ocean-плагина Petrel (только Windows).
 if(WIN32)
@@ -36,6 +42,7 @@ if(WIN32)
     )
     target_compile_features(grdecl_core_shared PUBLIC cxx_std_17)
     target_compile_definitions(grdecl_core_shared PRIVATE GRDECL_CORE_SHARED)
+    target_link_libraries(grdecl_core_shared PUBLIC Threads::Threads)
     set_target_properties(grdecl_core_shared PROPERTIES
         OUTPUT_NAME grdecl_core
         AUTOMOC OFF
@@ -69,6 +76,11 @@ endif()
 add_executable(grdecl_cli cli/grdecl_cli.cpp)
 target_link_libraries(grdecl_cli PRIVATE grdecl_core)
 set_target_properties(grdecl_cli PROPERTIES AUTOMOC OFF)
+
+# Замер времени по стадиям + контрольная сумма результата (детерминизм).
+add_executable(grdecl_bench cli/grdecl_bench.cpp)
+target_link_libraries(grdecl_bench PRIVATE grdecl_core)
+set_target_properties(grdecl_bench PROPERTIES AUTOMOC OFF)
 
 # Тесты ядра.
 add_executable(test_zcorn tests/test_zcorn.cpp)

@@ -3,6 +3,7 @@
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -78,11 +79,36 @@ int main(int argc, char** argv) {
         std::cout << "SPECGRID: " << dims[0] << " x " << dims[1] << " x " << dims[2]
                   << '\n';
 
-        // Разбираем каждый keyword один раз: на больших decks повторный
-        // parse_keyword("ZCORN") удваивает пиковую память.
-        const auto coords = parser.parse_keyword("COORD");
-        const auto zcorn = parser.parse_keyword("ZCORN");
-        const auto actnum = parser.parse_keyword("ACTNUM");
+        // Все нужные keyword читаются за один проход по файлу.
+        std::vector<std::string> wanted = {"COORD", "ZCORN", "ACTNUM"};
+        for (int i = first_keyword; i < argc; ++i) {
+            const std::string keyword = argv[i];
+            if (std::find(wanted.begin(), wanted.end(), keyword) == wanted.end()) {
+                wanted.push_back(keyword);
+            }
+        }
+        std::vector<Parser::KeywordRequest> requests;
+        requests.reserve(wanted.size());
+        for (const auto& keyword : wanted) {
+            Parser::KeywordRequest request;
+            request.keyword = keyword;
+            requests.push_back(std::move(request));
+        }
+        parser.parse_keywords(requests);
+
+        std::map<std::string, const std::vector<float>*> by_keyword;
+        for (const auto& request : requests) {
+            by_keyword[request.keyword] = &request.values;
+        }
+        const std::vector<float> empty;
+        auto values = [&](const std::string& keyword) -> const std::vector<float>& {
+            const auto found = by_keyword.find(keyword);
+            return found == by_keyword.end() ? empty : *found->second;
+        };
+
+        const auto& coords = values("COORD");
+        const auto& zcorn = values("ZCORN");
+        const auto& actnum = values("ACTNUM");
         print_keyword_values("COORD", coords);
         print_keyword_values("ZCORN", zcorn);
         print_keyword_values("ACTNUM", actnum);
@@ -94,17 +120,9 @@ int main(int argc, char** argv) {
         }
 
         for (int i = first_keyword; i < argc; ++i) {
-            const std::string keyword = argv[i];
-            if (keyword == "COORD") {
-                print_keyword_values(keyword, coords);
-            } else if (keyword == "ZCORN") {
-                print_keyword_values(keyword, zcorn);
-            } else if (keyword == "ACTNUM") {
-                print_keyword_values(keyword, actnum);
-            } else {
-                print_keyword_values(keyword, parser.parse_keyword(keyword));
-            }
+            print_keyword_values(argv[i], values(argv[i]));
         }
+
 
         if (no_mesh) return 0;
         if (coords.empty() || zcorn.empty()) {
