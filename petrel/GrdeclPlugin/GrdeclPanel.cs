@@ -121,7 +121,7 @@ namespace GrdeclPlugin
             logBox.Dock = DockStyle.Fill;
             logBox.Multiline = true;
             logBox.ReadOnly = true;
-            logBox.ScrollBars = ScrollBars.Vertical;
+            logBox.ScrollBars = RichTextBoxScrollBars.Vertical;
             logBox.BackColor = SystemColors.Window;
 
             var statusLabelHost = new Panel { Dock = DockStyle.Top, Height = 104 };
