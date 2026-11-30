@@ -164,7 +164,7 @@ namespace GrdeclPlugin
         private TabPage BuildDataTab()
         {
             var page = NewTab("Данные");
-            var table = NewTable();
+            var table = NewTable(page);
 
             deckBox.ReadOnly = true;
             propertyBox.ReadOnly = true;
@@ -198,7 +198,7 @@ namespace GrdeclPlugin
         private TabPage BuildPrintTab()
         {
             var page = NewTab("Параметры");
-            var table = NewTable();
+            var table = NewTable(page);
 
             ConfigureSpin(sizeSpin, 10m, 1000m, 140m, 1);
             ConfigureSpin(pitchXySpin, 0.1m, 10m, 0.25m, 2);
@@ -222,7 +222,7 @@ namespace GrdeclPlugin
         private TabPage BuildEditorTab()
         {
             var page = NewTab("Редактор");
-            var table = NewTable();
+            var table = NewTable(page);
 
             undoButton.Text = "Отменить";
             redoButton.Text = "Вернуть";
@@ -300,7 +300,7 @@ namespace GrdeclPlugin
         private TabPage BuildExportTab()
         {
             var page = NewTab("Экспорт");
-            var table = NewTable();
+            var table = NewTable(page);
 
             formatCombo.DropDownStyle = ComboBoxStyle.DropDownList;
             formatCombo.Items.Add("STL (печать)");
@@ -326,17 +326,20 @@ namespace GrdeclPlugin
             return new TabPage(title) { Padding = new Padding(0), UseVisualStyleBackColor = true };
         }
 
-        private static TableLayoutPanel NewTable()
+        private static TableLayoutPanel NewTable(TabPage page)
         {
             var table = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                AutoScroll = false,
+                AutoScroll = true,
                 ColumnCount = 2,
                 Padding = new Padding(8)
             };
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
+            // Раньше таблица создавалась, но не добавлялась на вкладку —
+            // контролы создавались, но вкладка оставалась пустой.
+            page.Controls.Add(table);
             return table;
         }
 
