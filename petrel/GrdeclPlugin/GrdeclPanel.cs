@@ -331,12 +331,12 @@ namespace GrdeclPlugin
             var table = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                AutoScroll = true,
+                AutoScroll = false,
                 ColumnCount = 2,
                 Padding = new Padding(8)
             };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44f));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56f));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
             return table;
         }
 
