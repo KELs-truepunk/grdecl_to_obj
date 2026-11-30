@@ -90,6 +90,20 @@ dumpbin /exports build-win\Release\grdecl_core.dll
 указатель на `int (double fraction, const char* stage, void* user_data)`;
 возврат `0` отменяет сборку, C API возвращает `0` с ошибкой `cancelled`.
 
+## Пакетный экспорт без Petrel
+
+`grdecl_export.exe` делает то же, что кнопки «Построить» + «Сохранить...»
+в панели, но из командной строки — удобно для проверок и CI:
+
+```bat
+build-win\Release\grdecl_export.exe ach\ach.GRDECL body.stl
+build-win\Release\grdecl_export.exe ach\ach.GRDECL body.obj --code 5 --pitch 0.25
+```
+
+Поддерживаются `.stl`, `.obj`, `.ply`; по умолчанию код `5`, размер `140 мм`,
+шаг XY `0.25 мм`, шаг Z `0` (= как XY) и только largest-тело. Полный список
+флагов и корневой `README.md`.
+
 ## Standalone-харнесс (без Petrel)
 
 ```bat

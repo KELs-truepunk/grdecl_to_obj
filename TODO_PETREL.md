@@ -225,13 +225,14 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 
 ## 7. Этап 5. Сборка, упаковка, документация
 
-- [ ] CMake presets для Linux и Windows.
+- [x] CMake presets для Linux и Windows: `CMakePresets.json`
+      (`core-linux`, `core-windows`, `viewer`).
 - [x] Отдельные цели: `grdecl_core`, `grdecl_core_shared` (Windows), `grdecl_cli`,
-      `grdecl_viewer`.
-- [ ] README: сборка, запуск, параметры печатного режима.
+      `grdecl_bench`, `grdecl_export`, `grdecl_viewer`.
+- [x] Корневой `README.md`: сборка, запуск, параметры печатного режима.
 - [x] README для Petrel-плагина (`petrel/README.md`).
-- [x] Тесты в CTest (7 тестов, включая `ach`).
-- [ ] Зафиксировать версии Qt/VTK/MSVC/Ocean.
+- [x] Тесты в CTest (8 тестов, включая `ach` и пакетный экспорт).
+- [x] Зафиксировать версии Qt/VTK/MSVC/Ocean: `docs/ENVIRONMENT.md`.
 
 ## 8. Критерии готовности
 

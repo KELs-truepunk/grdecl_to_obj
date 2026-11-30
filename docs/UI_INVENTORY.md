@@ -127,7 +127,9 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
 
 `grdecl_cli.exe <deck.grdecl> [--no-mesh] [keyword]...` — консольный вывод.
 `grdecl_bench.exe <deck.grdecl> [--pitch ...] [--layer ...]` — замер стадий.
-Рисовать не нужно, только упомянуть в документации.
+`grdecl_export.exe <deck.grdecl> <out.stl|obj|ply> [--keyword ...] [--code ...]`
+— пакетный аналог кнопок «Построить» и «Сохранить». Рисовать не нужно, только
+упомянуть в документации.
 
 ---
 

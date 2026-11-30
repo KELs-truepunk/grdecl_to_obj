@@ -1,0 +1,56 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "core-linux",
+      "displayName": "Core, CLI and tests (no Qt/VTK)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/core-linux",
+      "cacheVariables": {
+        "GRDECL_BUILD_GUI": "OFF",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "core-windows",
+      "displayName": "Core and DLL for Petrel (MSVC x64, no Qt/VTK)",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/build/core-windows",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "cacheVariables": { "GRDECL_BUILD_GUI": "OFF" }
+    },
+    {
+      "name": "viewer",
+      "displayName": "Qt6/VTK viewer",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/viewer",
+      "cacheVariables": {
+        "GRDECL_BUILD_GUI": "ON",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "core-linux", "configurePreset": "core-linux" },
+    {
+      "name": "core-windows",
+      "configurePreset": "core-windows",
+      "configuration": "Release"
+    },
+    { "name": "viewer", "configurePreset": "viewer" }
+  ],
+  "testPresets": [
+    {
+      "name": "core-linux",
+      "configurePreset": "core-linux",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "core-windows",
+      "configurePreset": "core-windows",
+      "configuration": "Release",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

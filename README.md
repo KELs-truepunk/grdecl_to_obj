@@ -1,0 +1,102 @@
+# GRDECL → сетка / печатная модель / плагин Petrel 2018
+
+C++17-ядро для чтения `.GRDECL` (INCLUDE, RLE, `D`-экспонента), построения
+corner-point сетки и отдельного **печатного пайплайна**: выбор ячеек по коду
+свойства, сэмплинг, marching tetrahedra, единое watertight-тело в миллиметрах.
+Есть три способа использования: Qt/VTK-просмотрщик, консольные утилиты и
+Ocean-плагин для Petrel 2018.2.
+
+- **Импорт:** только `.GRDECL`.
+- **Экспорт:** STL / OBJ / PLY / VTK / VTU (обычная сетка), STL / OBJ / PLY
+  (печатная модель, в том числе из Petrel).
+- **Свойства** ищутся рядом с deck: `paramaters/`, `parameters`, `Paramaters`
+  (без учёта регистра). Поддерживаются `FLUIDS`, `SAT_ZONES`, `SATNUM`, `PORO`.
+  Приоритет — `FLUIDS`; запрошенный keyword может быть заменён найденным.
+- Значения по умолчанию (`petrel_to_stl.py`): код `5`, размер `140 мм`,
+  шаг XY `0.25 мм`, шаг Z `0` (= как XY), вертикаль `1`.
+
+Подробная карта каталогов — `docs/PROJECT_MAP.md`. Актуальный план и статусы —
+`TODO_PETREL.md`. Инвентарь интерфейса для дизайнера — `docs/UI_INVENTORY.md`
+и `docs/DESIGN_HANDOFF.md`.
+
+## Сборка
+
+Нужны CMake ≥ 3.16 и компилятор с C++17. Qt6 и VTK нужны **только** для GUI.
+
+### Headless-ядро, CLI и тесты (Linux / macOS)
+
+```sh
+cmake -S . -B build -DGRDECL_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+### Windows (DLL для Petrel, без Qt/VTK)
+
+```bat
+cmake -S . -B build-win -A x64 -DGRDECL_BUILD_GUI=OFF
+cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli grdecl_export grdecl_bench
+```
+
+`grdecl_core.dll` экспортирует 19 C-функций для P/Invoke. Полный список —
+`petrel/README.md`.
+
+### С Qt/VTK-просмотрщиком
+
+```sh
+cmake -S . -B build-viewer -DGRDECL_BUILD_GUI=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-viewer -j
+```
+
+Готовые пресеты: `cmake --preset core-linux`, `core-windows`, `viewer`.
+
+## Использование
+
+```sh
+# Что лежит в deck: COORD/ZCORN/ACTNUM и активные ячейки (быстро).
+grdecl_cli deck.GRDECL --no-mesh
+
+# Обычная corner-point сетка (треугольники + габариты).
+grdecl_cli deck.GRDECL
+
+# Печатная модель в файл (как кнопки «Построить» + «Сохранить» в Petrel).
+grdecl_export deck.GRDECL body.stl
+grdecl_export deck.GRDECL body.obj --keyword FLUIDS --code 5 --size 140
+grdecl_export deck.GRDECL body.ply --pitch 0.25 --layer 0 --all-bodies
+
+# Замер стадий и контрольная сумма вершин (проверка детерминизма).
+grdecl_bench deck.GRDECL
+GRDECL_NO_THREADS=1 grdecl_bench deck.GRDECL   # последовательно
+```
+
+Если файл свойства не находится рядом с deck, укажите его явно:
+`--property path/to/property.GRDECL`.
+
+### Параметры печатного режима
+
+| Параметр | По умолчанию | Смысл |
+|---|---|---|
+| `--size` | 140 | самая длинная горизонтальная размерность готовой модели, мм |
+| `--pitch` | 0.25 | шаг сэмплирования по X/Y, мм |
+| `--layer` | 0 | шаг по Z, мм; `0` означает «как `--pitch`» |
+| `--vertical` | 1 | вертикальный масштаб |
+| `--code` | 5 | код свойства; активные ячейки — `ACTNUM > 0 && property == code` |
+| `--all-bodies` | выкл | оставить все связные тела; по умолчанию — только largest |
+
+Слишком крупный `pitch`/`layer` приводит к пустой выборке: сообщение об ошибке
+содержит число клеток, размеры сетки и шаги, чтобы было понятно, что крутить.
+`Шаг Z = 5` при `ach` — типичный пример: сетка становится 3–4 слоя вместо ~560.
+
+## Тесты
+
+`ctest` проверяет индексацию ZCORN, парсер (RLE/INCLUDE/`D`-экспонента),
+печатный пайплайн, редактор, C API и экспорт. При наличии `ach/ach.GRDECL`
+добавляются smoke-тесты на реальном deck, включая round-trip STL.
+
+`ach/` только читается; каталог в репозиторий не входит.
+
+## Petrel
+
+Плагин Ocean 2018 (C# /.NET 4.7.2, P/Invoke в `grdecl_core.dll`), сборка `.pip`,
+установка и проверка в Petrel 2018.2 описаны в `petrel/README.md`; подготовка
+VM — в `petrel/VM_SETUP.md`. Qt-окно в Petrel не переносится.

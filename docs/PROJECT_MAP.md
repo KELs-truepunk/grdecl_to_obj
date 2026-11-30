@@ -26,9 +26,10 @@ grdecl_to_obj/
 │  │  └─ c_api/                  # плоский C API для P/Invoke
 │  └─ src/                       # реализация, зеркально include/
 │
-├─ cli/                          # grdecl_cli.exe, grdecl_bench.exe — проверка ядра
-│  ├─ grdecl_cli.cpp
-│  └─ grdecl_bench.cpp           # время по стадиям + контрольная сумма меша
+├─ cli/                          # консольные утилиты без GUI
+│  ├─ grdecl_cli.cpp             # разбор deck + обычная сетка
+│  ├─ grdecl_bench.cpp           # время по стадиям + контрольная сумма меша
+│  └─ grdecl_export.cpp          # пакетный экспорт печати в STL/OBJ/PLY
 ├─ src/                          # Qt6 + VTK приложение (main_window)
 ├─ petrel/                       # Плагин Petrel 2018.2
 │  ├─ GrdeclPlugin/              # C#: панель, P/Invoke, Ocean-модуль
@@ -38,8 +39,11 @@ grdecl_to_obj/
 ├─ docs/                         # эта документация
 │  ├─ PROJECT_MAP.md             # этот файл
 │  ├─ UI_INVENTORY.md            # список контролов для дизайнера
-│  └─ DESIGN_HANDOFF.md          # что передать дизайнеру и в каком порядке
+│  ├─ DESIGN_HANDOFF.md          # что передать дизайнеру и в каком порядке
+│  └─ ENVIRONMENT.md             # зафиксированные версии Qt/VTK/MSVC/Ocean
+├─ README.md                     # быстрый старт, сборка, параметры печати
 ├─ CMakeLists.txt                # сборка ядра, CLI, GUI, тестов
+├─ CMakePresets.json             # core-linux / core-windows / viewer
 ├─ TODO_PETREL.md                # актуальный план и статусы
 └─ PROGRESS_REPORT.md            # отчёт по итерации progress/cancel
 ```
@@ -52,6 +56,7 @@ grdecl_to_obj/
 | `grdecl_core.dll` | C API для Petrel (19 экспортов) | `--target grdecl_core_shared` (только Windows) |
 | `grdecl_cli.exe` | консольная проверка ядра | `--target grdecl_cli` |
 | `grdecl_bench.exe` | замер стадий + контрольная сумма вершин | `--target grdecl_bench` |
+| `grdecl_export.exe` | печатная модель → STL/OBJ/PLY без Petrel | `--target grdecl_export` |
 | `grdecl_viewer.exe` | Qt6+VTK приложение | `--target grdecl_viewer` (нужны Qt/VTK) |
 | `GrdeclPlugin.dll` | Ocean-модуль | `msbuild ... /p:OceanBuild=true` |
 | `GrdeclPlugin.pip` | пакет для Petrel | `PluginPackager.exe /p ...` |
