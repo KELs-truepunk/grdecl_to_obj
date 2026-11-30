@@ -103,3 +103,7 @@ GRDECL_NO_THREADS=1 grdecl_bench deck.GRDECL   # последовательно
 Плагин Ocean 2018 (C# /.NET 4.7.2, P/Invoke в `grdecl_core.dll`), сборка `.pip`,
 установка и проверка в Petrel 2018.2 описаны в `apps/petrel_plugin/README.md`; подготовка
 VM — в `apps/petrel_plugin/VM_SETUP.md`. Qt-окно в Petrel не переносится.
+
+Готовый `setup.exe` с мастером Inno Setup собирается из `installer/GrdeclPlugin.iss`:
+нужно положить `GrdeclPlugin.pip` в корень репозитория и запустить `ISCC.exe`.
+Подробности — `installer/README.md`.

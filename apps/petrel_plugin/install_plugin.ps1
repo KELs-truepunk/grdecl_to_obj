@@ -52,6 +52,9 @@ $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Fail "run PowerShell as administrator."
 }
+if (Get-Process Petrel -ErrorAction SilentlyContinue) {
+    Fail "close Petrel before installing the plugin."
+}
 
 # 1. Sanity checks.
 if (-not (Test-Path $PetrelHome)) { Fail "Petrel folder not found: $PetrelHome" }

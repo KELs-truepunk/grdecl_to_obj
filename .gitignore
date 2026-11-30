@@ -2,6 +2,10 @@
 build/
 CMakeFiles/
 _deps/
+artifacts/
+
+# Windows package built on the VM (drop into the repo root for the installer)
+GrdeclPlugin.pip
 
 # CMake temporary files
 CMakeCache.txt
