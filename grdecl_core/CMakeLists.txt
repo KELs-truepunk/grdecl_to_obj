@@ -1,6 +1,7 @@
 # Исходники компилируются один раз и используются и статической, и DLL-целью.
 add_library(grdecl_core_objects OBJECT
     src/parser/parser.cpp
+    src/parser/deck_validation.cpp
     src/grid_builder/grid_builder.cpp
     src/obj_exporter/obj_exporter.cpp
     src/obj_exporter_legacy/obj_exporter_legacy.cpp

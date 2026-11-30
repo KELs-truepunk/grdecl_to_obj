@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "parser/deck_validation.hpp"
 #include "parser/parser.hpp"
 
 #ifndef GRDECL_SOURCE_DIR
@@ -218,10 +219,52 @@ void test_locale_independent_numbers() {
     std::setlocale(LC_NUMERIC, saved.c_str());
 }
 
+void test_deck_validation() {
+    const std::vector<int> dims = {2, 2, 2}; // 8 ячеек, 9 пилларов
+    std::string error;
+
+    check(grdecl_core::validate_deck_sizes(
+              dims, {6ull * 9, 8ull * 8, 8}, error),
+          "validation: correct COORD/ZCORN/ACTNUM sizes");
+    check(error.empty(), "validation: no error for correct sizes");
+
+    check(!grdecl_core::validate_deck_sizes(
+              dims, {6ull * 9, 8ull * 8 - 1, 8}, error),
+          "validation: truncated ZCORN rejected");
+    check(error.find("ZCORN") != std::string::npos &&
+              error.find("expected 64") != std::string::npos &&
+              error.find("got 63") != std::string::npos,
+          "validation: ZCORN error contains exact numbers (" + error + ")");
+
+    // Отсутствующий ACTNUM допустим — обычная сетка считает все ячейки активными.
+    check(grdecl_core::validate_deck_sizes(dims, {6ull * 9, 8ull * 8, 0}, error),
+          "validation: missing ACTNUM is allowed");
+    check(!grdecl_core::validate_deck_sizes(
+              dims, {6ull * 9, 8ull * 8, 7}, error),
+          "validation: short ACTNUM rejected");
+
+    check(!grdecl_core::validate_deck_sizes({0, 2, 2}, {0, 0, 0}, error),
+          "validation: non-positive SPECGRID rejected");
+    check(!grdecl_core::validate_deck_sizes({}, {0, 0, 0}, error),
+          "validation: missing SPECGRID rejected");
+
+    check(grdecl_core::validate_property_size(dims, 8, "FLUIDS", "props.GRDECL",
+                                              error),
+          "validation: correct property size");
+    check(!grdecl_core::validate_property_size(dims, 7, "FLUIDS",
+                                               "C:\\decks\\props.GRDECL", error),
+          "validation: short property rejected");
+    check(error.find("FLUIDS") != std::string::npos &&
+              error.find("props.GRDECL") != std::string::npos &&
+              error.find("expected 8") != std::string::npos,
+          "validation: property error names keyword and file (" + error + ")");
+}
+
 } // namespace
 
 int main() {
     test_synthetic_deck();
+    test_deck_validation();
     test_streaming_large_rle();
     test_ach_actnum();
     test_locale_independent_numbers();

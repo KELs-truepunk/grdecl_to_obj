@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "grid_builder/grid_builder.hpp"
+#include "parser/deck_validation.hpp"
 #include "parser/parser.hpp"
 #include "print/marching_tetrahedra.hpp"
 #include "print/print_pipeline.hpp"
@@ -113,6 +114,15 @@ int main(int argc, char** argv) {
         parser.parse_keywords(requests);
         auto parsed = Clock::now();
         std::cout << "stage parse       " << seconds(loaded, parsed) << " s\n";
+
+        std::string size_error;
+        if (!grdecl_core::validate_deck_sizes(
+                dims, {requests[0].values.size(), requests[1].values.size(),
+                       requests[2].values.size()},
+                size_error)) {
+            std::cerr << "Error: " << size_error << " in " << deck << '\n';
+            return 1;
+        }
 
         const auto mesh = GridBuilder::build_mesh_grid(
             dims, requests[0].values, requests[1].values, requests[2].values);

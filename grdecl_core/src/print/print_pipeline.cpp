@@ -1,5 +1,6 @@
 #include "print/print_pipeline.hpp"
 
+#include "parser/deck_validation.hpp"
 #include "parser/parser.hpp"
 #include "print/marching_tetrahedra.hpp"
 
@@ -482,6 +483,13 @@ PrintResult build_print_mesh(const std::string& deck_path,
     auto coords = std::move(deck_requests[0].values);
     auto zcorn = std::move(deck_requests[1].values);
     auto actnum = std::move(deck_requests[2].values);
+
+    std::string size_error;
+    if (!grdecl_core::validate_deck_sizes(
+            dims, {coords.size(), zcorn.size(), actnum.size()}, size_error)) {
+        result.error = size_error + " in " + deck_path;
+        return result;
+    }
     if (actnum.empty()) {
         result.error = "ACTNUM is missing in " + deck_path;
         return result;
@@ -539,6 +547,11 @@ PrintResult build_print_mesh(const std::string& deck_path,
     }
     if (categories.empty()) {
         result.error = keyword + " is missing in " + property_path;
+        return result;
+    }
+    if (!grdecl_core::validate_property_size(
+            dims, categories.size(), used_keyword, property_path, size_error)) {
+        result.error = size_error;
         return result;
     }
     result.property_keyword = used_keyword;

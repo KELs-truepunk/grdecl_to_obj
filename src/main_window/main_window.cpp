@@ -15,6 +15,7 @@
 #include <iostream>
 #include <memory>
 
+#include "parser/deck_validation.hpp"
 #include "parser/parser.hpp"
 #include "grid_builder/grid_builder.hpp"
 
@@ -737,6 +738,17 @@ void MainWindow::refresh_3d_view() {
                 filtered_actnum[i] = 0.0f;
             }
         }
+    }
+
+    std::string size_error;
+    if (!grdecl_core::validate_deck_sizes(
+            current_dims,
+            {current_coords.size(), current_zcorn.size(),
+             filtered_actnum.size()},
+            size_error)) {
+        QMessageBox::warning(this, "GRDECL",
+                             QString::fromStdString(size_error));
+        return;
     }
 
     auto mesh = GridBuilder::build_mesh_grid(current_dims, current_coords,

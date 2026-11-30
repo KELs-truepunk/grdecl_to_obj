@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "grid_builder/grid_builder.hpp"
+#include "parser/deck_validation.hpp"
 #include "parser/parser.hpp"
 
 namespace {
@@ -109,6 +110,14 @@ int main(int argc, char** argv) {
         const auto& coords = values("COORD");
         const auto& zcorn = values("ZCORN");
         const auto& actnum = values("ACTNUM");
+
+        std::string size_error;
+        if (!grdecl_core::validate_deck_sizes(
+                dims, {coords.size(), zcorn.size(), actnum.size()}, size_error)) {
+            std::cerr << "Error: " << size_error << " in " << deck_path << '\n';
+            return 1;
+        }
+
         print_keyword_values("COORD", coords);
         print_keyword_values("ZCORN", zcorn);
         print_keyword_values("ACTNUM", actnum);

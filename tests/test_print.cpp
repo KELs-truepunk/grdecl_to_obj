@@ -80,20 +80,27 @@ void test_single_cell_deck() {
     fs::create_directories(dir);
     const fs::path deck = dir / "tiny.GRDECL";
 
-    write_file(deck,
-               "SPECGRID 1 1 1 /\n"
-               "COORD\n"
-               "0 0 1000 0 0 2000\n"
-               "100 0 1000 100 0 2000\n"
-               "100 100 1000 100 100 2000\n"
-               "0 100 1000 0 100 2000\n"
-               "0 0 1000 0 0 2000\n"
-               "100 0 1000 100 0 2000\n"
-               "100 100 1000 100 100 2000\n"
-               "0 100 1000 0 100 2000\n"
-               "/\n"
-               "ZCORN 1000 1010 1030 1020 1100 1110 1130 1120 /\n"
-               "ACTNUM 1 /\n");
+    const std::string deck_content =
+        "SPECGRID 1 1 1 /\n"
+        "COORD\n"
+        "0 0 1000 0 0 2000\n"
+        "100 0 1000 100 0 2000\n"
+        "100 100 1000 100 100 2000\n"
+        "0 100 1000 0 100 2000\n"
+        "/\n"
+        "ZCORN 1000 1010 1030 1020 1100 1110 1130 1120 /\n"
+        "ACTNUM 1 /\n";
+    write_file(deck, deck_content);
+
+    // Усечённый ZCORN должен отвергаться с именем keyword и точными числами.
+    const fs::path broken = dir / "broken.GRDECL";
+    const std::string zcorn_line =
+        "ZCORN 1000 1010 1030 1020 1100 1110 1130 1120 /\n";
+    const size_t zcorn_pos = deck_content.find(zcorn_line);
+    check(zcorn_pos != std::string::npos, "broken deck: ZCORN section found");
+    write_file(broken, deck_content.substr(0, zcorn_pos) +
+                           "ZCORN 1000 1010 1030 1020 1100 1110 1130 /\n" +
+                           "ACTNUM 1 /\n");
 
     const fs::path props_dir = dir / "paramaters";
     fs::create_directories(props_dir);
@@ -125,6 +132,14 @@ void test_single_cell_deck() {
         fs::remove_all(dir);
         return;
     }
+
+    const auto rejected = grdecl_print::build_print_mesh(
+        broken.string(), property.string(), "FLUIDS", options);
+    check(!rejected.ok, "deck: truncated ZCORN rejected");
+    check(rejected.error.find("ZCORN") != std::string::npos &&
+              rejected.error.find("expected 8") != std::string::npos &&
+              rejected.error.find("got 7") != std::string::npos,
+          "deck: size error names keyword and numbers (" + rejected.error + ")");
 
     check(result.property_keyword == "SAT_ZONES",
           "deck: FLUIDS request resolved to SAT_ZONES");
