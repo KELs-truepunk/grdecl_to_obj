@@ -41,6 +41,9 @@ void print_usage() {
               << "  --property <file>   файл свойства (иначе ищется рядом с deck)\n"
               << "  --keyword <name>    FLUIDS (по умолчанию)\n"
               << "  --code <int>        код свойства (по умолчанию 5)\n"
+              << "  --pitch <mm>        шаг XY (по умолчанию 0.25)\n"
+              << "  --layer <mm>        шаг Z (по умолчанию равен --pitch)\n"
+              << "  --size <mm>         размер модели (по умолчанию 140)\n"
               << "  --grid              измерить только Parser + GridBuilder\n";
 }
 
@@ -56,6 +59,9 @@ int main(int argc, char** argv) {
     std::string property;
     std::string keyword = "FLUIDS";
     int code = 5;
+    double pitch = 0.25;
+    double layer = 0.0;
+    double size = 140.0;
     bool grid_only = false;
 
     for (int i = 2; i < argc; ++i) {
@@ -66,6 +72,9 @@ int main(int argc, char** argv) {
         if (flag == "--property") property = next();
         else if (flag == "--keyword") keyword = next();
         else if (flag == "--code") code = std::stoi(next());
+        else if (flag == "--pitch") pitch = std::stod(next());
+        else if (flag == "--layer") layer = std::stod(next());
+        else if (flag == "--size") size = std::stod(next());
         else if (flag == "--grid") grid_only = true;
         else {
             std::cerr << "Unknown option: " << flag << '\n';
@@ -125,6 +134,9 @@ int main(int argc, char** argv) {
 
     grdecl_print::PrintOptions options;
     options.code = code;
+    options.size_mm = size;
+    options.pitch_mm = pitch;
+    options.layer_pitch_mm = layer;
     options.largest_body_only = true;
 
     std::string last_stage;

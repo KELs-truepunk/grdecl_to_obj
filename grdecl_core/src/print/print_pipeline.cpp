@@ -619,7 +619,16 @@ PrintResult build_print_mesh(const std::string& deck_path,
 
     result.sampled_voxels = count_components(occupancy);
     if (result.sampled_voxels == 0) {
-        result.error = "no cell interiors were sampled; decrease pitch";
+        // Без чисел эта ошибка бесполезна: пользователь не понимает, менять
+        // pitch, size или просто выбрать другой код. Сообщаем всё, что есть.
+        result.error = "no cell interiors were sampled: " +
+            std::to_string(result.selected_cells) + " cells, grid " +
+            std::to_string(gx) + "x" + std::to_string(gy) + "x" +
+            std::to_string(gz) + ", pitch=" +
+            std::to_string(options.pitch_mm) + " mm, layer=" +
+            std::to_string(layer_pitch) + " mm, size=" +
+            std::to_string(options.size_mm) +
+            " mm; decrease pitch/layer or increase size";
         return result;
     }
 
