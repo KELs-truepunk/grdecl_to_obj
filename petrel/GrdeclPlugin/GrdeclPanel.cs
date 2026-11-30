@@ -293,7 +293,7 @@ namespace GrdeclPlugin
             editorStatus.Height = 72;
             editorStatus.Dock = DockStyle.Fill;
             editorStatus.Text = "Редактор: модель не загружена";
-            AddWide(table, editorStatus);
+            AddWide(table, editorStatus, 76F);
             return page;
         }
 
@@ -391,20 +391,23 @@ namespace GrdeclPlugin
         {
             int row = table.RowCount;
             table.RowCount = row + 1;
-            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            // Dock(Fill) в строке AutoSize не даёт контролу высоты — кнопки и
+            // списки просто исчезали. Фиксируем высоту строки явно.
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
             table.Controls.Add(FieldLabel(caption), 0, row);
             control.Dock = DockStyle.Fill;
-            control.Margin = new Padding(3, 3, 3, 6);
+            control.Margin = new Padding(3, 4, 3, 6);
             table.Controls.Add(control, 1, row);
         }
 
-        private static void AddWide(TableLayoutPanel table, Control control)
+        private static void AddWide(TableLayoutPanel table, Control control,
+                                    float height = 42F)
         {
             int row = table.RowCount;
             table.RowCount = row + 1;
-            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             control.Dock = DockStyle.Fill;
-            control.Margin = new Padding(3, 8, 3, 4);
+            control.Margin = new Padding(3, 6, 3, 6);
             table.Controls.Add(control, 0, row);
             table.SetColumnSpan(control, 2);
         }
