@@ -1,22 +1,25 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace GrdeclPlugin
 {
     /// <summary>
-    /// Простое 3D-превью без внешних библиотек: проекция треугольников и
-    /// сортировка по глубине. Мышью можно вращать модель, колесом — зумить,
-    /// двойным щелчком — вернуть масштаб.
+    /// 3D-превью без внешних библиотек: проекция треугольников и программный
+    /// Z-буфер. Мышью можно вращать модель, колесом — зумить, двойным щелчком —
+    /// вернуть масштаб.
+    ///
+    /// Ранее здесь для каждого треугольника создавался объект + массив PointF,
+    /// всё это сортировалось и рисовалось отдельными GDI+-вызовами. На модели
+    /// в 200k треугольников панель «залипала». Теперь проекция и растер
+    /// пересчитываются только при изменении камеры/размера, а рисование идёт
+    /// одним Bitmap через LockBits.
     /// </summary>
     internal sealed class MeshPreview : Panel
     {
-        private sealed class TriangleView
-        {
-            public PointF[] points;
-            public double depth;
-        }
+        private const int BackgroundArgb = unchecked((int)0xFF121C2E);
 
         private double[] vertices;
         private double yaw = -0.7;
@@ -25,6 +28,20 @@ namespace GrdeclPlugin
         private Point? lastMouse;
         private double centerX, centerY, centerZ;
         private double span = 1.0;
+
+        // Кэш камеры: по три вершины на треугольник. rotX/rotY — координаты
+        // после поворота (для нормали), viewX/viewY — уже экранные пиксели.
+        private float[] rotX;
+        private float[] rotY;
+        private float[] viewX;
+        private float[] viewY;
+        private float[] viewZ;
+
+        // Кэш растра: создаётся только при изменении размера контрола.
+        private Bitmap bitmap;
+        private int[] pixels;
+        private float[] depthBuffer;
+        private bool dirty = true;
 
         public MeshPreview()
         {
@@ -36,8 +53,8 @@ namespace GrdeclPlugin
             MouseMove += OnMouseMove;
             MouseUp += OnMouseUp;
             MouseWheel += OnMouseWheel;
-            DoubleClick += (s, e) => { zoom = 1.0; Invalidate(); };
-            Resize += (s, e) => Invalidate();
+            DoubleClick += (s, e) => { zoom = 1.0; dirty = true; Invalidate(); };
+            Resize += (s, e) => { dirty = true; Invalidate(); };
         }
 
         public void SetMesh(double[] mesh)
@@ -45,6 +62,7 @@ namespace GrdeclPlugin
             vertices = mesh;
             RecomputeBounds();
             zoom = 1.0;
+            dirty = true;
             Invalidate();
         }
 
@@ -71,68 +89,176 @@ namespace GrdeclPlugin
             centerY = (minY + maxY) / 2.0;
             centerZ = (minZ + maxZ) / 2.0;
             span = Math.Max(maxX - minX, Math.Max(maxY - minY, maxZ - minZ));
+            if (span < 1e-9) span = 1.0;
         }
 
         /// <summary>
-        /// Масштаб считается от текущего размера контрола при каждой отрисовке:
-        /// при стыковке панель меняет размер уже после SetMesh, и фиксированный
-        /// масштаб оставлял модель крошечной в углу.
+        /// Масштаб считается от текущего размера контрола при каждой перестройке
+        /// камеры: при стыковке панель меняет размер уже после SetMesh.
         /// </summary>
         private double FitScale()
         {
-            if (span <= 1e-9) return 1.0;
             return Math.Min(Width, Height) * 0.92 / span * zoom;
         }
 
-        private PointF Project(int offset, double scale)
+        private bool EnsureBuffer()
         {
-            double x = vertices[offset] - centerX;
-            double y = vertices[offset + 1] - centerY;
-            double z = vertices[offset + 2] - centerZ;
+            if (Width <= 0 || Height <= 0) return false;
+            if (bitmap != null && bitmap.Width == Width && bitmap.Height == Height)
+                return true;
 
-            double rx = x * Math.Cos(yaw) - y * Math.Sin(yaw);
-            double ry = x * Math.Sin(yaw) + y * Math.Cos(yaw);
-            double py = ry * Math.Cos(pitch) - z * Math.Sin(pitch);
+            if (bitmap != null) bitmap.Dispose();
+            bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppArgb);
+            pixels = new int[Width * Height];
+            depthBuffer = new float[Width * Height];
+            dirty = true;
+            return true;
+        }
 
-            return new PointF((float)(Width / 2.0 + rx * scale),
-                              (float)(Height / 2.0 - py * scale));
+        private void RebuildRaster()
+        {
+            if (!EnsureBuffer()) return;
+
+            for (int i = 0; i < pixels.Length; ++i)
+            {
+                pixels[i] = BackgroundArgb;
+                depthBuffer[i] = float.MaxValue;
+            }
+
+            if (vertices != null && vertices.Length >= 9)
+            {
+                int pointCount = vertices.Length / 3;
+                if (viewX == null || viewX.Length < pointCount)
+                {
+                    rotX = new float[pointCount];
+                    rotY = new float[pointCount];
+                    viewX = new float[pointCount];
+                    viewY = new float[pointCount];
+                    viewZ = new float[pointCount];
+                }
+
+                double cosY = Math.Cos(yaw), sinY = Math.Sin(yaw);
+                double cosP = Math.Cos(pitch), sinP = Math.Sin(pitch);
+                double scale = FitScale();
+                double halfW = Width / 2.0;
+                double halfH = Height / 2.0;
+
+                // Поворот вокруг Z (yaw), затем наклон (pitch). Камера смотрит
+                // вдоль -viewZ: чем больше viewZ, тем ближе точка.
+                for (int v = 0; v < pointCount; ++v)
+                {
+                    int offset = v * 3;
+                    double x = vertices[offset] - centerX;
+                    double y = vertices[offset + 1] - centerY;
+                    double z = vertices[offset + 2] - centerZ;
+
+                    double rx = x * cosY - y * sinY;
+                    double ry = x * sinY + y * cosY;
+                    double py = ry * cosP - z * sinP;
+                    double pz = ry * sinP + z * cosP;
+
+                    rotX[v] = (float)rx;
+                    rotY[v] = (float)py;
+                    viewZ[v] = (float)pz;
+                    viewX[v] = (float)(halfW + rx * scale);
+                    viewY[v] = (float)(halfH - py * scale);
+                }
+
+                DrawTriangles(pointCount / 3);
+            }
+
+            var rect = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
+            var data = bitmap.LockBits(rect, ImageLockMode.WriteOnly,
+                                       PixelFormat.Format32bppArgb);
+            try
+            {
+                Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
+            }
+            finally
+            {
+                bitmap.UnlockBits(data);
+            }
+            dirty = false;
+        }
+
+        private void DrawTriangles(int triangles)
+        {
+            // Нормализованный источник света в координатах камеры.
+            const double lx = 0.35, ly = 0.50, lz = 0.79;
+
+            for (int t = 0; t < triangles; ++t)
+            {
+                int a = t * 3, b = a + 1, c = a + 2;
+                float ax = viewX[a], ay = viewY[a];
+                float bx = viewX[b], by = viewY[b];
+                float cx = viewX[c], cy = viewY[c];
+
+                float area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                if (Math.Abs(area) < 1e-5f) continue;
+
+                int minX = Math.Max(0, (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx))));
+                int maxX = Math.Min(Width - 1, (int)Math.Ceiling(Math.Max(ax, Math.Max(bx, cx))));
+                int minY = Math.Max(0, (int)Math.Floor(Math.Min(ay, Math.Min(by, cy))));
+                int maxY = Math.Min(Height - 1, (int)Math.Ceiling(Math.Max(ay, Math.Max(by, cy))));
+                if (minX > maxX || minY > maxY) continue;
+
+                // Плоское освещение по нормали в координатах камеры.
+                float ux = rotX[b] - rotX[a], uy = rotY[b] - rotY[a];
+                float vx = rotX[c] - rotX[a], vy = rotY[c] - rotY[a];
+                float uz = viewZ[b] - viewZ[a];
+                float vz = viewZ[c] - viewZ[a];
+                float nx = uy * vz - uz * vy;
+                float ny = uz * vx - ux * vz;
+                float nz = ux * vy - uy * vx;
+                float length = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                float shade = length > 1e-6f
+                    ? Math.Abs((nx * lx + ny * ly + nz * lz) / length)
+                    : 1.0f;
+                float k = 0.35f + 0.65f * shade;
+                int r = Math.Min(255, (int)(70 + 150 * k));
+                int g = Math.Min(255, (int)(45 + 115 * k));
+                int blue = Math.Min(255, (int)(20 + 40 * k));
+                int color = unchecked((int)(0xFF000000 | (r << 16) | (g << 8) | blue));
+
+                float inv = 1.0f / area;
+                // Камера смотрит вдоль -viewZ: чем больше viewZ, тем ближе
+                // точка. Инвертируем, чтобы в Z-буфере выигрывал минимум.
+                float depth = -(viewZ[a] + viewZ[b] + viewZ[c]) / 3.0f;
+                for (int y = minY; y <= maxY; ++y)
+                {
+                    float py = y + 0.5f;
+                    int row = y * Width;
+                    for (int x = minX; x <= maxX; ++x)
+                    {
+                        float px = x + 0.5f;
+                        float wC = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) * inv;
+                        float wA = ((cx - bx) * (py - by) - (cy - by) * (px - bx)) * inv;
+                        float wB = 1.0f - wC - wA;
+                        if (wA < 0.0f || wB < 0.0f || wC < 0.0f) continue;
+
+                        int index = row + x;
+                        if (depth < depthBuffer[index])
+                        {
+                            depthBuffer[index] = depth;
+                            pixels[index] = color;
+                        }
+                    }
+                }
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            Graphics g = e.Graphics;
-            g.Clear(Color.FromArgb(18, 28, 46));
+            if (dirty) RebuildRaster();
+            if (bitmap != null)
+                e.Graphics.DrawImageUnscaled(bitmap, 0, 0);
 
             if (vertices == null || vertices.Length < 9)
             {
                 using (var font = new Font(FontFamily.GenericSansSerif, 9))
                 using (var brush = new SolidBrush(Color.Silver))
-                    g.DrawString("Нет модели. Нажмите «Построить».", font, brush, 12, 12);
-                return;
-            }
-
-            double scale = FitScale();
-            var triangles = new List<TriangleView>(vertices.Length / 9);
-            for (int i = 0; i + 8 < vertices.Length; i += 9)
-            {
-                var projected = new[]
-                {
-                    Project(i, scale), Project(i + 3, scale), Project(i + 6, scale)
-                };
-                double depth = (vertices[i + 2] + vertices[i + 5] + vertices[i + 8]) / 3.0;
-                triangles.Add(new TriangleView { points = projected, depth = depth });
-            }
-            triangles.Sort((a, b) => a.depth.CompareTo(b.depth));
-
-            using (var brush = new SolidBrush(Color.FromArgb(235, 226, 160, 60)))
-            using (var pen = new Pen(Color.FromArgb(70, 70, 50, 30)))
-            {
-                foreach (var triangle in triangles)
-                {
-                    g.FillPolygon(brush, triangle.points);
-                    g.DrawPolygon(pen, triangle.points);
-                }
+                    e.Graphics.DrawString("Нет модели. Нажмите «Построить».", font, brush, 12, 12);
             }
         }
 
@@ -147,6 +273,7 @@ namespace GrdeclPlugin
             yaw += (e.X - lastMouse.Value.X) * 0.01;
             pitch += (e.Y - lastMouse.Value.Y) * 0.01;
             lastMouse = e.Location;
+            dirty = true;
             Invalidate();
         }
 
@@ -160,7 +287,18 @@ namespace GrdeclPlugin
             if (vertices == null || vertices.Length < 9) return;
             zoom *= e.Delta > 0 ? 1.15 : 1.0 / 1.15;
             zoom = Math.Max(0.2, Math.Min(8.0, zoom));
+            dirty = true;
             Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && bitmap != null)
+            {
+                bitmap.Dispose();
+                bitmap = null;
+            }
+            base.Dispose(disposing);
         }
     }
 }

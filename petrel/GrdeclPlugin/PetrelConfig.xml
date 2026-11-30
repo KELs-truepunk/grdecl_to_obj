@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UX-конфигурация Petrel: добавляет команду GrdeclPlugin.ShowWindow
+  в существующую группу Insert → Objects. Кнопка открывает панель GRDECL.
+  Если группа в конкретной сборке Petrel называется иначе, Petrel просто
+  проигнорирует конфигурацию; окно остаётся доступным через View → Window.
+-->
+<Configuration Type="Configuration.ConfigurationState" Version="1.0.0.12" Caption="GRDECL">
+  <Extensions Type="Extensibility.ExtensionCollection">
+    <Workspaces.WorkspaceExtension EntityId="a1111111-1111-4111-8111-111111111111" />
+    <Relationships.RelationshipsExtension>
+      <Associations Type="Relationships.Associations">
+        <Relationships.Association RelationshipId="Configuration-Section" Role="Configuration">
+          <AssociatedEnds Type="AssociatedEnds">
+            <AssociatedEnd Role="Section">
+              <Entities Type="Entities">
+                <EntityId Value="a2222222-2222-4222-8222-222222222222" />
+              </Entities>
+            </AssociatedEnd>
+          </AssociatedEnds>
+        </Relationships.Association>
+      </Associations>
+    </Relationships.RelationshipsExtension>
+  </Extensions>
+  <Sections Type="Extesibility.ConfigurationSectionCollection">
+    <Commands.CommandSection Version="1.0.0.7">
+      <Extensions Type="Extensibility.ExtensionCollection">
+        <Workspaces.WorkspaceExtension EntityId="a2222222-2222-4222-8222-222222222222" />
+        <Relationships.RelationshipsExtension>
+          <Associations Type="Relationships.Associations">
+            <Relationships.Association RelationshipId="Configuration-Section" Role="Section">
+              <AssociatedEnds Type="AssociatedEnds">
+                <AssociatedEnd Role="Configuration">
+                  <Entities Type="Entities">
+                    <EntityId Value="a1111111-1111-4111-8111-111111111111" />
+                  </Entities>
+                </AssociatedEnd>
+              </AssociatedEnds>
+            </Relationships.Association>
+            <Relationships.Association RelationshipId="CommandSection-CommandInfo" Role="CommandSection">
+              <AssociatedEnds Type="AssociatedEnds">
+                <AssociatedEnd Role="CommandInfo">
+                  <Entities Type="Entities">
+                    <EntityId Value="a3333333-3333-4333-8333-333333333333" />
+                  </Entities>
+                </AssociatedEnd>
+              </AssociatedEnds>
+            </Relationships.Association>
+          </Associations>
+        </Relationships.RelationshipsExtension>
+      </Extensions>
+      <Commands Type="Commands.CommandCollection">
+        <CommandInfo Id="GrdeclPlugin.ShowWindow" Type="Commands.SimpleCommand">
+          <Extensions Type="Extensibility.ExtensionCollection">
+            <Attributes.AttributesExtension>
+              <Attributes Type="Attributes.AttributeCollection">
+                <Attributes.AttributeValue AttributeId="Appearance.Caption" ValueType="System.String" Value="GRDECL" />
+                <Attributes.AttributeValue AttributeId="Appearance.Image.32" ValueType="Appearance.ImageData" Value="{Uri:pack://application:,,,/Slb.Ocean.Petrel.Resources;component/images/modules_32.png}" />
+                <Attributes.AttributeValue AttributeId="Appearance.Image.16" ValueType="Appearance.ImageData" Value="{Uri:pack://application:,,,/Slb.Ocean.Petrel.Resources;component/images/modules_16.png}" />
+              </Attributes>
+            </Attributes.AttributesExtension>
+            <Workspaces.WorkspaceExtension EntityId="a3333333-3333-4333-8333-333333333333" />
+            <Relationships.RelationshipsExtension>
+              <Associations Type="Relationships.Associations">
+                <Relationships.Association RelationshipId="CommandSection-CommandInfo" Role="CommandInfo">
+                  <AssociatedEnds Type="AssociatedEnds">
+                    <AssociatedEnd Role="CommandSection">
+                      <Entities Type="Entities">
+                        <EntityId Value="a2222222-2222-4222-8222-222222222222" />
+                      </Entities>
+                    </AssociatedEnd>
+                  </AssociatedEnds>
+                </Relationships.Association>
+              </Associations>
+            </Relationships.RelationshipsExtension>
+          </Extensions>
+        </CommandInfo>
+      </Commands>
+      <CommandGroups Type="Commands.CommandGroupCollection">
+        <CommandGroup Id="Platform.CommandGroups.InsertObjects">
+          <CommandItems Type="Commands.CommandItemCollection">
+            <Commands.CommandItem CommandId="GrdeclPlugin.ShowWindow" />
+          </CommandItems>
+          <Extensions Type="Extensibility.ExtensionCollection">
+            <Attributes.AttributesExtension />
+          </Extensions>
+        </CommandGroup>
+      </CommandGroups>
+    </Commands.CommandSection>
+  </Sections>
+</Configuration>

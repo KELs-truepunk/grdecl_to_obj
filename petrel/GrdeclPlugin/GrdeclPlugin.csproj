@@ -81,10 +81,15 @@
     <Compile Include="PluginLog.cs" />
     <Compile Include="MeshPreview.cs" />
     <Compile Include="GrdeclPanel.cs" />
+    <Compile Include="GrdeclCommand.cs" />
     <Compile Include="GrdeclModule.cs" />
     <Compile Include="GrdeclWindow.cs" />
     <Compile Include="PluginEntity.cs" />
     <Compile Include="Program.cs" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(OceanBuild)' == 'true' ">
+    <!-- UX-конфигурация: кнопка GRDECL на ribbon. Ресурс читает GrdeclModule. -->
+    <EmbeddedResource Include="PetrelConfig.xml" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

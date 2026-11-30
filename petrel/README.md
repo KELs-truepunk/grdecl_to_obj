@@ -31,15 +31,24 @@
 
 - `GrdeclPlugin/NativeCore.cs` — P/Invoke в `grdecl_core.dll` (x64, cdecl),
   включая callback прогресса/отмены.
-- `GrdeclPlugin/GrdeclPanel.cs` — панель: deck, свойство, код, параметры печати,
-  кнопки «Построить», «Отмена» и «Сохранить...» (STL/OBJ/PLY), прогрессбар, лог.
-- `GrdeclPlugin/MeshPreview.cs` — 3D-превью меша (GDI+, вращение мышью,
-  зум колесом, сброс двойным щелчком; масштаб пересчитывается под размер панели).
+- `GrdeclPlugin/GrdeclPanel.cs` — панель с вкладками «Данные», «Параметры»,
+  «Редактор», «Экспорт»: deck, свойство, keyword и коды списками, параметры
+  печати, undo/redo/сброс, сдвиг/поворот/отсечение/largest, статистика,
+  сохранение STL/OBJ/PLY, прогрессбар и лог.
+- `GrdeclPlugin/MeshPreview.cs` — 3D-превью меша: программный Z-буфер на
+  `Bitmap`/`LockBits`, кэш проекции, вращение мышью, зум колесом, сброс двойным
+  щелчком. Расчитано на модели в 200k+ треугольников без залипания Petrel.
 - `GrdeclPlugin/GrdeclWindow.cs` — dockable-окно Petrel (`ToggleWindow`),
   внутри — `GrdeclPanel`.
 - `GrdeclPlugin/GrdeclModule.cs` — Ocean-модуль (`PetrelModule`); в `OnLoad`
   добавляет `ToggleWindowManifest` в `ModuleManifest` — Petrel сам регистрирует
-  окно на фазах Initialize / Integrate / IntegratePresentation.
+  окно на фазах Initialize / Integrate / IntegratePresentation. В `OnIntegrate`
+  регистрирует команду `GrdeclPlugin.ShowWindow`, в `OnIntegratePresentation`
+  подгружает embedded `PetrelConfig.xml` (кнопка `GRDECL` на ribbon).
+- `GrdeclPlugin/GrdeclCommand.cs` — `SimpleCommandHandler`, открывает
+  `GrdeclWindow` повторно.
+- `GrdeclPlugin/PetrelConfig.xml` — UX-конфигурация: команда и её место
+  в группе `Platform.CommandGroups.InsertObjects`.
 - `GrdeclPlugin/PluginEntity.cs` — метаданные плагина для `Plugin.xml`
   (`Slb.Ocean.Core.Plugin`).
 - `GrdeclPlugin/PluginLog.cs` — лог в `%TEMP%\GrdeclPlugin.log` (диагностика
@@ -54,7 +63,7 @@ cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli
 dumpbin /exports build-win\Release\grdecl_core.dll
 ```
 
-Результат: `build-win/Release/grdecl_core.dll`. DLL экспортирует 7 символов:
+Результат: `build-win/Release/grdecl_core.dll`. DLL экспортирует 19 символов:
 
 - `grdecl_build_print_mesh`
 - `grdecl_find_property_file`
@@ -63,6 +72,18 @@ dumpbin /exports build-win\Release\grdecl_core.dll
 - `grdecl_write_stl`
 - `grdecl_write_obj`
 - `grdecl_write_ply`
+- `grdecl_list_property_keywords`
+- `grdecl_list_property_codes`
+- `grdecl_model_create` / `grdecl_model_destroy`
+- `grdecl_model_load_print` / `grdecl_model_mesh`
+- `grdecl_model_edit` / `undo` / `redo` / `reset`
+- `grdecl_model_stats`
+- `grdecl_model_export`
+
+`GrdeclStatsC` (и C# `NativeCore.Stats`) помимо треугольников и габаритов
+возвращает: `code`, `selected_cells`, `bodies`, `volume`, `watertight` и
+`property_keyword` — это та же статистика, что показывает Qt-просмотрщик.
+Поля добавлены в конец структур, поэтому старые вызывающие не ломаются.
 
 Структура `GrdeclPrintOptionsC` и C#-тип `NativeCore.PrintOptions` должны совпадать:
 поля `layer_pitch_mm`, `progress`, `user_data` добавлены в конец. `progress` —
@@ -167,17 +188,23 @@ type %TEMP%\GrdeclPlugin.log
 - Standalone: `ach/ach.GRDECL`, свойство подставится автоматически
   (`ach/paramaters/sat_zones.GRDECL`, keyword `FLUIDS`), код `5`, «Построить» →
   211 664 треугольника, «Сохранить...» → STL, OBJ или PLY.
-- В Petrel: **View → Window** → `GRDECL`; вкладка называется `GRDECL`,
-  панель пристыковывается слева.
+- В Petrel: кнопка `GRDECL` на ribbon (группа Insert → Objects) или
+  **View → Window** → `GRDECL`; вкладка называется `GRDECL`, панель
+  пристыковывается слева.
   Лог загрузки: `%TEMP%\GrdeclPlugin.log` — строки `PluginEntity`,
   `GrdeclModule.OnLoad`, `ToggleWindowManifest ... добавлен`,
-  `OnInitialize`, `OnIntegrate`, `OnIntegratePresentation`.
+  `OnInitialize`, `OnIntegrate`, `OnIntegratePresentation`,
+  `команда GrdeclPlugin.ShowWindow зарегистрирована`,
+  `UX-конфигурация добавлена`.
+- Если кнопки на ribbon нет: Petrel 2018.2 мог переименовать группу
+  `Platform.CommandGroups.InsertObjects`. Тогда поправь `CommandGroup Id`
+  в `GrdeclPlugin/PetrelConfig.xml`; окно всё равно доступно через View → Window.
 
 ## Известные ограничения
 
 - Чтение grid/property напрямую из data model Petrel не реализовано:
   плагин работает с файлами `.GRDECL` на диске.
-- Кнопка на ribbon пока не добавлена: нужен `CommandManifest` + `ICommandManager`;
-  окно открывается через меню Window.
+- Если Petrel не принимает UX-конфигурацию, команда остаётся доступной
+  в списке команд/поиске Petrel, а окно — через View → Window.
 - `ToggleWindowTypeSupport`: `All = 0`, `Some = 1`, `None = 2` (проверено по IL);
   используется `All` — окно доступно всегда.

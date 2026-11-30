@@ -9,28 +9,68 @@ namespace GrdeclPlugin
 {
     /// <summary>
     /// Dockable-панель внутри Petrel: выбор deck/свойства, параметры печати,
-    /// 3D-превью и сохранение меша (STL/OBJ/PLY). Все тяжёлые вычисления —
-    /// в grdecl_core.dll.
+    /// 3D-превью, редактор меша и сохранение STL/OBJ/PLY. Все тяжёлые
+    /// вычисления выполняет grdecl_core.dll; панель только раскладывает UI.
+    ///
+    /// Вкладки повторяют Qt-просмотрщик по смыслу: «Данные», «Параметры»,
+    /// «Редактор», «Экспорт». Внизу — общий прогресс, отмена и лог.
     /// </summary>
     internal sealed class GrdeclPanel : UserControl
     {
+        /// <summary>Элемент списка кодов свойства: код + активные/всего ячеек.</summary>
+        private sealed class CodeChoice
+        {
+            public int Code;
+            public int Total;
+            public int Active;
+
+            public override string ToString()
+            {
+                return Code.ToString() + " — " + Active.ToString("N0") +
+                       " акт. / " + Total.ToString("N0");
+            }
+        }
+
         private readonly SplitContainer split = new SplitContainer();
         private bool splitInitialized;
+
         private readonly TextBox deckBox = new TextBox();
         private readonly TextBox propertyBox = new TextBox();
-        private readonly NumericUpDown codeSpin = new NumericUpDown();
+        private readonly ComboBox keywordCombo = new ComboBox();
+        private readonly ComboBox codeCombo = new ComboBox();
+        private readonly ComboBox formatCombo = new ComboBox();
+
         private readonly NumericUpDown sizeSpin = new NumericUpDown();
-        private readonly NumericUpDown pitchSpin = new NumericUpDown();
+        private readonly NumericUpDown pitchXySpin = new NumericUpDown();
+        private readonly NumericUpDown pitchZSpin = new NumericUpDown();
         private readonly NumericUpDown verticalSpin = new NumericUpDown();
         private readonly CheckBox largestCheck = new CheckBox();
-        private readonly TextBox logBox = new TextBox();
+
+        private readonly NumericUpDown shiftSpin = new NumericUpDown();
+        private readonly NumericUpDown clipSpin = new NumericUpDown();
+        private readonly NumericUpDown minPartSpin = new NumericUpDown();
+
         private readonly Button buildButton = new Button();
-        private readonly Button saveButton = new Button();
         private readonly Button cancelButton = new Button();
+        private readonly Button saveButton = new Button();
+        private readonly Button undoButton = new Button();
+        private readonly Button redoButton = new Button();
+        private readonly Button resetButton = new Button();
+
         private readonly ProgressBar progressBar = new ProgressBar();
+        private readonly Label statusLabel = new Label();
+        private readonly Label stageLabel = new Label();
+        private readonly Label editorStatus = new Label();
+        private readonly TextBox logBox = new TextBox();
         private readonly MeshPreview preview = new MeshPreview();
+
         private CancellationTokenSource cancellation;
+        private IntPtr model = IntPtr.Zero;
         private double[] mesh;
+        private NativeCore.Stats lastStats;
+        private bool hasModel;
+        private bool busy;
+        private int codesRequest;
 
         public GrdeclPanel()
         {
@@ -41,106 +81,349 @@ namespace GrdeclPlugin
             Text = "GRDECL";
             Name = "GRDECL";
             BuildUi();
+            UpdateStatus(null);
+            UpdateBuildButton();
         }
 
-        private static Label Label(string text, int x, int y)
-        {
-            return new Label { Text = text, Location = new Point(x, y + 3), AutoSize = true };
-        }
+        // ---------------------------------------------------------------- UI
 
         private void BuildUi()
         {
             split.Dock = DockStyle.Fill;
             split.Orientation = Orientation.Vertical;
             split.FixedPanel = FixedPanel.Panel1;
-            split.SplitterDistance = 350;
+            split.SplitterDistance = 360;
             split.SizeChanged += (s, e) => RelayoutSplit();
-            var left = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
 
-            left.Controls.Add(Label("Deck (.GRDECL):", 10, 10));
-            deckBox.Location = new Point(110, 8);
-            deckBox.Size = new Size(210, 22);
-            left.Controls.Add(deckBox);
-            left.Controls.Add(Button("...", 328, 8, 28, 22, PickDeck));
-
-            left.Controls.Add(Label("Свойство:", 10, 40));
-            propertyBox.Location = new Point(110, 38);
-            propertyBox.Size = new Size(210, 22);
-            left.Controls.Add(propertyBox);
-            left.Controls.Add(Button("...", 328, 38, 28, 22, PickProperty));
-
-            left.Controls.Add(Label("Код FLUIDS:", 10, 72));
-            ConfigureSpin(codeSpin, 0, 100, 5, 0);
-            codeSpin.Location = new Point(110, 70);
-            left.Controls.Add(codeSpin);
-
-            left.Controls.Add(Label("Размер, мм:", 10, 102));
-            ConfigureSpin(sizeSpin, 10, 500, 140, 0);
-            sizeSpin.Location = new Point(110, 100);
-            left.Controls.Add(sizeSpin);
-
-            left.Controls.Add(Label("Шаг, мм:", 10, 132));
-            ConfigureSpin(pitchSpin, 0.1m, 10m, 0.25m, 2);
-            pitchSpin.Location = new Point(110, 130);
-            left.Controls.Add(pitchSpin);
-
-            left.Controls.Add(Label("Вертикаль:", 10, 162));
-            ConfigureSpin(verticalSpin, 0.01m, 20m, 1m, 2);
-            verticalSpin.Location = new Point(110, 160);
-            left.Controls.Add(verticalSpin);
-
-            largestCheck.Text = "Только largest тело";
-            largestCheck.Location = new Point(110, 192);
-            largestCheck.Checked = true;
-            largestCheck.AutoSize = true;
-            left.Controls.Add(largestCheck);
-
-            buildButton.Text = "Построить";
-            buildButton.Location = new Point(10, 224);
-            buildButton.Size = new Size(150, 30);
-            buildButton.Click += BuildClick;
-            left.Controls.Add(buildButton);
-
-            saveButton.Text = "Сохранить...";
-            saveButton.Location = new Point(170, 224);
-            saveButton.Size = new Size(150, 30);
-            saveButton.Enabled = false;
-            saveButton.Click += SaveMeshClick;
-            left.Controls.Add(saveButton);
-
-            progressBar.Location = new Point(10, 262);
-            progressBar.Size = new Size(240, 16);
-            progressBar.Minimum = 0;
-            progressBar.Maximum = 100;
-            progressBar.Value = 0;
-            left.Controls.Add(progressBar);
-
-            cancelButton.Text = "Отмена";
-            cancelButton.Location = new Point(260, 260);
-            cancelButton.Size = new Size(70, 20);
-            cancelButton.Enabled = false;
-            cancelButton.Click += CancelClick;
-            left.Controls.Add(cancelButton);
-
-            logBox.Location = new Point(10, 290);
-            logBox.Size = new Size(330, 150);
-            logBox.Multiline = true;
-            logBox.ReadOnly = true;
-            logBox.ScrollBars = ScrollBars.Vertical;
-            left.Controls.Add(logBox);
-
-            split.Panel1.Controls.Add(left);
+            split.Panel1.Controls.Add(BuildLeftPanel());
             preview.Dock = DockStyle.Fill;
             split.Panel2.Controls.Add(preview);
             Controls.Add(split);
+        }
+
+        private Control BuildLeftPanel()
+        {
+            var root = new Panel { Dock = DockStyle.Fill };
+
+            var tabs = new TabControl { Dock = DockStyle.Fill };
+            tabs.TabPages.Add(BuildDataTab());
+            tabs.TabPages.Add(BuildPrintTab());
+            tabs.TabPages.Add(BuildEditorTab());
+            tabs.TabPages.Add(BuildExportTab());
+
+            var bottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 226,
+                Padding = new Padding(6, 4, 6, 6)
+            };
+
+            logBox.Dock = DockStyle.Fill;
+            logBox.Multiline = true;
+            logBox.ReadOnly = true;
+            logBox.ScrollBars = ScrollBars.Vertical;
+            logBox.BackColor = SystemColors.Window;
+
+            var statusLabelHost = new Panel { Dock = DockStyle.Top, Height = 104 };
+            statusLabel.Dock = DockStyle.Fill;
+            statusLabel.AutoSize = false;
+            statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            statusLabel.Text = "Модель не загружена";
+            stageLabel.Dock = DockStyle.Bottom;
+            stageLabel.Height = 17;
+            stageLabel.AutoSize = false;
+            stageLabel.ForeColor = SystemColors.GrayText;
+            stageLabel.TextAlign = ContentAlignment.MiddleLeft;
+            stageLabel.Text = "";
+            statusLabelHost.Controls.Add(statusLabel);
+            statusLabelHost.Controls.Add(stageLabel);
+
+            var progressRow = new Panel { Dock = DockStyle.Bottom, Height = 26 };
+            progressBar.Dock = DockStyle.Fill;
+            progressBar.Minimum = 0;
+            progressBar.Maximum = 100;
+            progressBar.Value = 0;
+            cancelButton.Text = "Отмена";
+            cancelButton.Dock = DockStyle.Right;
+            cancelButton.Width = 74;
+            cancelButton.Enabled = false;
+            cancelButton.Click += CancelClick;
+            progressRow.Controls.Add(progressBar);
+            progressRow.Controls.Add(cancelButton);
+
+            // Порядок добавления задаёт Dock: сначала Fill, затем края.
+            bottom.Controls.Add(logBox);
+            bottom.Controls.Add(progressRow);
+            bottom.Controls.Add(statusLabelHost);
+
+            root.Controls.Add(tabs);
+            root.Controls.Add(bottom);
+            return root;
+        }
+
+        private TabPage BuildDataTab()
+        {
+            var page = NewTab("Данные");
+            var table = NewTable();
+
+            deckBox.ReadOnly = true;
+            propertyBox.ReadOnly = true;
+            AddField(table, "Deck:", PathRow(deckBox, PickDeck));
+            AddField(table, "Свойство:", PathRow(propertyBox, PickProperty));
+            AddField(table, "Keyword:", keywordCombo);
+            AddField(table, "Код:", codeCombo);
+
+            keywordCombo.SelectedIndexChanged += (s, e) => RefreshCodesAsync();
+            deckBox.TextChanged += (s, e) => UpdateBuildButton();
+            propertyBox.TextChanged += (s, e) => UpdateBuildButton();
+            deckBox.Leave += (s, e) => OnDeckChanged();
+            propertyBox.Leave += (s, e) => PopulateKeywords();
+
+            buildButton.Text = "Построить печатную модель";
+            buildButton.Height = 32;
+            buildButton.Enabled = false;
+            buildButton.Click += BuildClick;
+            AddWide(table, buildButton);
+
+            var refresh = new Button { Text = "Обновить свойства и коды" };
+            refresh.Click += (s, e) => PopulateKeywords();
+            AddWide(table, refresh);
+
+            AddWide(table, HintLabel(
+                "Файл свойства ищется рядом с deck в paramaters/ или parameters/. " +
+                "Если FLUIDS нет, выберите другой keyword вручную."));
+            return page;
+        }
+
+        private TabPage BuildPrintTab()
+        {
+            var page = NewTab("Параметры");
+            var table = NewTable();
+
+            ConfigureSpin(sizeSpin, 10m, 1000m, 140m, 1);
+            ConfigureSpin(pitchXySpin, 0.1m, 10m, 0.25m, 2);
+            ConfigureSpin(pitchZSpin, 0m, 10m, 0m, 2);
+            ConfigureSpin(verticalSpin, 0.01m, 20m, 1m, 2);
+
+            AddField(table, "Размер, мм:", sizeSpin);
+            AddField(table, "Шаг XY, мм:", pitchXySpin);
+            AddField(table, "Шаг Z, мм:", pitchZSpin);
+            AddField(table, "Вертикаль:", verticalSpin);
+
+            largestCheck.Text = "Только самое большое тело";
+            largestCheck.Checked = true;
+            largestCheck.AutoSize = true;
+            AddWide(table, largestCheck);
+
+            AddWide(table, HintLabel("Шаг Z = 0 означает «как шаг XY»."));
+            return page;
+        }
+
+        private TabPage BuildEditorTab()
+        {
+            var page = NewTab("Редактор");
+            var table = NewTable();
+
+            undoButton.Text = "Отменить";
+            redoButton.Text = "Вернуть";
+            resetButton.Text = "Сброс";
+            undoButton.Click += async (s, e) => await RunModelOp(
+                () => NativeCore.Undo(model), "Отмена правки", "Правка отменена.");
+            redoButton.Click += async (s, e) => await RunModelOp(
+                () => NativeCore.Redo(model), "Возврат правки", "Правка возвращена.");
+            resetButton.Click += async (s, e) => await RunModelOp(
+                () => NativeCore.Reset(model), "Сброс правок", "Правки сброшены.");
+
+            var undoRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                WrapContents = false
+            };
+            undoRow.Controls.Add(undoButton);
+            undoRow.Controls.Add(redoButton);
+            undoRow.Controls.Add(resetButton);
+            AddWide(table, undoRow);
+
+            ConfigureSpin(shiftSpin, -100000m, 100000m, 0m, 2);
+            var shiftRow = NumberButtonRow(shiftSpin, "Сдвинуть",
+                async (s, e) => await RunEdit(NativeCore.EditTranslate,
+                    0.0, 0.0, (double)shiftSpin.Value, 0.0, "Сдвиг по Z"));
+            AddField(table, "Сдвиг Z, мм:", shiftRow);
+
+            var rotate = new Button { Text = "Повернуть 90° вокруг Z" };
+            rotate.Click += async (s, e) => await RunEdit(NativeCore.EditRotate,
+                2.0, 90.0, 0.0, 0.0, "Поворот вокруг Z");
+            AddWide(table, rotate);
+
+            var placeRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                WrapContents = false
+            };
+            var tableButton = new Button { Text = "На стол" };
+            tableButton.Click += async (s, e) => await RunEdit(
+                NativeCore.EditPlaceOnTable, 0, 0, 0, 0, "Модель на стол");
+            var centerButton = new Button { Text = "Центр XY" };
+            centerButton.Click += async (s, e) => await RunEdit(
+                NativeCore.EditCenterXy, 0, 0, 0, 0, "Центрирование XY");
+            placeRow.Controls.Add(tableButton);
+            placeRow.Controls.Add(centerButton);
+            AddWide(table, placeRow);
+
+            ConfigureSpin(clipSpin, -100000m, 100000m, 0m, 2);
+            var clipRow = NumberButtonRow(clipSpin, "Отсечь",
+                async (s, e) => await RunEdit(NativeCore.EditClip,
+                    0.0, 0.0, 1.0, (double)clipSpin.Value, "Отсечение Z"));
+            AddField(table, "Отсечь Z >:", clipRow);
+
+            var largest = new Button { Text = "Оставить самое большое тело" };
+            largest.Click += async (s, e) => await RunEdit(
+                NativeCore.EditKeepLargest, 0, 0, 0, 0, "Поиск largest тела");
+            AddWide(table, largest);
+
+            ConfigureSpin(minPartSpin, 1m, 100000000m, 100m, 0);
+            var removeRow = NumberButtonRow(minPartSpin, "Удалить",
+                async (s, e) => await RunEdit(NativeCore.EditRemoveSmall,
+                    (double)minPartSpin.Value, 0.0, 0.0, 0.0, "Удаление мелких тел"));
+            AddField(table, "Мин. тело, трианг.:", removeRow);
+
+            editorStatus.AutoSize = false;
+            editorStatus.Height = 72;
+            editorStatus.Dock = DockStyle.Fill;
+            editorStatus.Text = "Редактор: модель не загружена";
+            AddWide(table, editorStatus);
+            return page;
+        }
+
+        private TabPage BuildExportTab()
+        {
+            var page = NewTab("Экспорт");
+            var table = NewTable();
+
+            formatCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            formatCombo.Items.Add("STL (печать)");
+            formatCombo.Items.Add("OBJ");
+            formatCombo.Items.Add("PLY");
+            formatCombo.SelectedIndex = 0;
+            formatCombo.SelectedIndexChanged += (s, e) => UpdateSaveButton();
+            AddField(table, "Формат:", formatCombo);
+
+            saveButton.Text = "Сохранить...";
+            saveButton.Enabled = false;
+            saveButton.Click += SaveMeshClick;
+            AddWide(table, saveButton);
+
+            AddWide(table, HintLabel(
+                "Экспортируется текущее состояние после правок: " +
+                "сдвиг, поворот, отсечение и удаление тел."));
+            return page;
+        }
+
+        private static TabPage NewTab(string title)
+        {
+            return new TabPage(title) { Padding = new Padding(0), UseVisualStyleBackColor = true };
+        }
+
+        private static TableLayoutPanel NewTable()
+        {
+            var table = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                ColumnCount = 2,
+                Padding = new Padding(8)
+            };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44f));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56f));
+            return table;
+        }
+
+        private static Label FieldLabel(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(3, 7, 6, 6)
+            };
+        }
+
+        private static Label HintLabel(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                MaximumSize = new Size(320, 0),
+                ForeColor = SystemColors.GrayText,
+                Margin = new Padding(3, 10, 3, 6)
+            };
+        }
+
+        private static Control NumberButtonRow(NumericUpDown spin, string caption,
+                                               EventHandler handler)
+        {
+            var host = new Panel { Dock = DockStyle.Fill, Height = 28 };
+            var button = new Button { Text = caption, Dock = DockStyle.Right, Width = 82 };
+            button.Click += handler;
+            spin.Dock = DockStyle.Fill;
+            host.Controls.Add(spin);
+            host.Controls.Add(button);
+            return host;
+        }
+
+        private static Control PathRow(TextBox box, EventHandler pick)
+        {
+            var host = new Panel { Dock = DockStyle.Fill, Height = 28 };
+            var button = new Button { Text = "...", Dock = DockStyle.Right, Width = 30 };
+            button.Click += pick;
+            box.Dock = DockStyle.Fill;
+            host.Controls.Add(box);
+            host.Controls.Add(button);
+            return host;
+        }
+
+        private static void AddField(TableLayoutPanel table, string caption,
+                                     Control control)
+        {
+            int row = table.RowCount;
+            table.RowCount = row + 1;
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            table.Controls.Add(FieldLabel(caption), 0, row);
+            control.Dock = DockStyle.Fill;
+            control.Margin = new Padding(3, 3, 3, 6);
+            table.Controls.Add(control, 1, row);
+        }
+
+        private static void AddWide(TableLayoutPanel table, Control control)
+        {
+            int row = table.RowCount;
+            table.RowCount = row + 1;
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            control.Dock = DockStyle.Fill;
+            control.Margin = new Padding(3, 8, 3, 4);
+            table.Controls.Add(control, 0, row);
+            table.SetColumnSpan(control, 2);
+        }
+
+        private static void ConfigureSpin(NumericUpDown spin, decimal min, decimal max,
+                                          decimal value, int decimals)
+        {
+            spin.Minimum = min;
+            spin.Maximum = max;
+            spin.Value = value;
+            spin.DecimalPlaces = decimals;
+            spin.ThousandsSeparator = true;
         }
 
         /// <summary>
         /// Petrel стыкует панель произвольной ширины. При узкой панели
         /// вертикальный сплиттер оставлял превью полоской справа, поэтому
         /// ниже 700 px раскладка становится горизонтальной: контролы сверху,
-        /// превью на всю ширину снизу. Порог с запасом, чтобы не мигать
-        /// при перетаскивании сплиттера.
+        /// превью на всю ширину снизу.
         /// </summary>
         private void RelayoutSplit()
         {
@@ -158,21 +441,18 @@ namespace GrdeclPlugin
             if (splitInitialized) return;
 
             int total = vertical ? split.Width : split.Height;
-            int minimum = vertical ? 340 : 200;
-            int desired = Math.Max(minimum, Math.Min(380, total / 2));
+            int minimum = vertical ? 340 : 260;
+            int desired = Math.Max(minimum, Math.Min(420, total / 2));
             int limit = total - (vertical ? 220 : 160);
             if (desired > limit) desired = Math.Max(minimum, limit);
 
             try
             {
-                // Сначала сбрасываем минимумы: текущий SplitterDistance мог быть
-                // меньше нового Panel1MinSize, и установка минимума бросила бы
-                // исключение. Порядок: расстояние, затем ограничения.
                 split.Panel1MinSize = 0;
                 split.Panel2MinSize = 0;
                 if (desired > 0 && desired < total)
                     split.SplitterDistance = desired;
-                split.Panel1MinSize = vertical ? 320 : 160;
+                split.Panel1MinSize = vertical ? 330 : 220;
                 split.Panel2MinSize = vertical ? 200 : 140;
                 splitInitialized = true;
             }
@@ -180,29 +460,48 @@ namespace GrdeclPlugin
             catch (InvalidOperationException) { }
         }
 
-        private static Button Button(string text, int x, int y, int w, int h, EventHandler handler)
-        {
-            var button = new Button { Text = text, Location = new Point(x, y), Size = new Size(w, h) };
-            button.Click += handler;
-            return button;
-        }
-
-        private static void ConfigureSpin(NumericUpDown spin, decimal min, decimal max,
-                                          decimal value, int decimals)
-        {
-            spin.Minimum = min;
-            spin.Maximum = max;
-            spin.Value = value;
-            spin.DecimalPlaces = decimals;
-            spin.Size = new Size(100, 22);
-        }
+        // ------------------------------------------------------------ события
 
         private void Log(string message)
         {
-            logBox.AppendText(message + Environment.NewLine);
+            PostToUi(() =>
+            {
+                logBox.SelectionStart = logBox.TextLength;
+                logBox.SelectionLength = 0;
+                logBox.SelectionColor = SystemColors.WindowText;
+                logBox.AppendText(message + Environment.NewLine);
+                logBox.ScrollToCaret();
+            });
         }
 
-        // Фоновая задача может завершиться после закрытия панели.
+        private void LogError(string message)
+        {
+            PostToUi(() =>
+            {
+                logBox.SelectionStart = logBox.TextLength;
+                logBox.SelectionLength = 0;
+                logBox.SelectionColor = Color.FromArgb(190, 45, 45);
+                logBox.AppendText(message + Environment.NewLine);
+                logBox.SelectionColor = SystemColors.WindowText;
+                logBox.ScrollToCaret();
+            });
+        }
+
+        /// <summary>Те же подписи стадий, что показывает Qt-просмотрщик.</summary>
+        private static string StageLabel(string stage)
+        {
+            if (string.IsNullOrEmpty(stage)) return "";
+            if (stage == "load") return "Чтение deck...";
+            if (stage == "load property") return "Чтение свойства...";
+            if (stage.StartsWith("parse", StringComparison.Ordinal))
+                return "Разбор данных...";
+            if (stage == "select") return "Выбор ячеек...";
+            if (stage == "rasterize") return "Дискретизация...";
+            if (stage == "components") return "Поиск связных тел...";
+            if (stage == "polygonize") return "Построение поверхности...";
+            return stage;
+        }
+
         private void PostToUi(Action action)
         {
             if (IsDisposed || !IsHandleCreated) return;
@@ -218,9 +517,7 @@ namespace GrdeclPlugin
                 dialog.Filter = "GRDECL files (*.GRDECL)|*.GRDECL;*.grdecl|All files|*.*";
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 deckBox.Text = dialog.FileName;
-                string found = NativeCore.FindPropertyFile(dialog.FileName, "FLUIDS");
-                if (!string.IsNullOrEmpty(found)) propertyBox.Text = found;
-                else Log("FLUIDS не найден рядом с deck — выберите файл вручную.");
+                OnDeckChanged();
             }
         }
 
@@ -229,33 +526,179 @@ namespace GrdeclPlugin
             using (var dialog = new OpenFileDialog())
             {
                 dialog.Filter = "GRDECL files (*.GRDECL)|*.GRDECL;*.grdecl|All files|*.*";
-                if (dialog.ShowDialog(this) == DialogResult.OK)
-                    propertyBox.Text = dialog.FileName;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                propertyBox.Text = dialog.FileName;
+                PopulateKeywords();
             }
         }
 
-        private void BuildClick(object sender, EventArgs e)
+        private void OnDeckChanged()
         {
-            string deck = deckBox.Text;
-            string property = propertyBox.Text;
-            if (!File.Exists(deck) || !File.Exists(property))
+            string deck = deckBox.Text.Trim();
+            if (!File.Exists(deck)) return;
+            string found = NativeCore.FindPropertyFile(deck, "FLUIDS");
+            if (!string.IsNullOrEmpty(found))
             {
-                Log("Укажите существующие файлы deck и свойства.");
+                propertyBox.Text = found;
+            }
+            else
+            {
+                LogError("FLUIDS не найден рядом с deck — выберите файл свойства вручную.");
+            }
+            PopulateKeywords();
+        }
+
+        private void PopulateKeywords()
+        {
+            string property = propertyBox.Text.Trim();
+            keywordCombo.Items.Clear();
+            if (!File.Exists(property))
+            {
+                codeCombo.Items.Clear();
+                UpdateBuildButton();
                 return;
             }
 
-            var options = new NativeCore.PrintOptions
+            string[] keywords;
+            try
             {
-                code = (int)codeSpin.Value,
+                keywords = NativeCore.ListKeywords(property);
+            }
+            catch (Exception ex)
+            {
+                LogError("Ошибка чтения свойства: " + ex.Message);
+                keywords = new string[0];
+            }
+            if (keywords.Length == 0)
+            {
+                LogError("В файле свойства не найдены FLUIDS/SAT_ZONES/SATNUM/PORO.");
+                keywords = new[] { "FLUIDS" };
+            }
+            keywordCombo.Items.AddRange(keywords);
+            int index = Array.IndexOf(keywords, "FLUIDS");
+            keywordCombo.SelectedIndex = index >= 0 ? index : 0;
+            RefreshCodesAsync();
+        }
+
+        private void RefreshCodesAsync()
+        {
+            string deck = deckBox.Text.Trim();
+            string property = propertyBox.Text.Trim();
+            string keyword = keywordCombo.SelectedItem as string;
+            if (!File.Exists(deck) || !File.Exists(property) ||
+                string.IsNullOrEmpty(keyword))
+            {
+                codeCombo.Items.Clear();
+                UpdateBuildButton();
+                return;
+            }
+
+            int generation = ++codesRequest;
+            codeCombo.Items.Clear();
+            codeCombo.Items.Add(new CodeChoice { Code = 5 });
+            codeCombo.SelectedIndex = 0;
+            codeCombo.Enabled = false;
+            UpdateBuildButton();
+
+            Task.Run(() => NativeCore.ListCodes(deck, property, keyword))
+                .ContinueWith(task => PostToUi(() =>
+                {
+                    if (generation != codesRequest) return;
+                    codeCombo.Items.Clear();
+                    codeCombo.Enabled = true;
+                    if (task.IsFaulted)
+                    {
+                        codeCombo.Items.Add(new CodeChoice { Code = 5 });
+                        codeCombo.SelectedIndex = 0;
+                        UpdateBuildButton();
+                        LogError("Не удалось прочитать коды: " + task.Exception.GetBaseException().Message);
+                        return;
+                    }
+                    if (task.Result.Length == 0)
+                    {
+                        codeCombo.Items.Add(new CodeChoice { Code = 5 });
+                        codeCombo.SelectedIndex = 0;
+                        UpdateBuildButton();
+                        LogError("Коды свойства не найдены, используется 5.");
+                        return;
+                    }
+                    foreach (var info in task.Result)
+                    {
+                        codeCombo.Items.Add(new CodeChoice
+                        {
+                            Code = info.code,
+                            Total = info.total_cells,
+                            Active = info.active_cells
+                        });
+                    }
+                    SelectDefaultCode();
+                }));
+        }
+
+        /// <summary>
+        /// Как в Qt: код 5 — эталон печати; если его нет, берём код с максимальным
+        /// числом активных ячеек. Список кодов приходит отсортированным по коду,
+        /// поэтому просто SelectedIndex = 0 был бы неверным.
+        /// </summary>
+        private void SelectDefaultCode()
+        {
+            int code5 = -1;
+            int largest = 0;
+            int bestActive = -1;
+            for (int i = 0; i < codeCombo.Items.Count; ++i)
+            {
+                var choice = codeCombo.Items[i] as CodeChoice;
+                if (choice == null) continue;
+                if (choice.Code == 5) code5 = i;
+                if (choice.Active > bestActive)
+                {
+                    bestActive = choice.Active;
+                    largest = i;
+                }
+            }
+            codeCombo.SelectedIndex = code5 >= 0 ? code5 : Math.Max(0, largest);
+            UpdateBuildButton();
+        }
+
+        private void UpdateBuildButton()
+        {
+            bool ready = !busy && File.Exists(deckBox.Text.Trim()) &&
+                         File.Exists(propertyBox.Text.Trim()) &&
+                         keywordCombo.SelectedItem is string &&
+                         codeCombo.SelectedItem is CodeChoice;
+            buildButton.Enabled = ready;
+        }
+
+        private NativeCore.PrintOptions ReadOptions()
+        {
+            var code = codeCombo.SelectedItem as CodeChoice;
+            return new NativeCore.PrintOptions
+            {
+                code = code != null ? code.Code : 5,
                 size_mm = (double)sizeSpin.Value,
-                pitch_mm = (double)pitchSpin.Value,
+                pitch_mm = (double)pitchXySpin.Value,
                 vertical_scale = (double)verticalSpin.Value,
                 largest_body_only = largestCheck.Checked ? 1 : 0,
-                layer_pitch_mm = 0.0,
+                layer_pitch_mm = (double)pitchZSpin.Value,
                 progress = IntPtr.Zero,
                 user_data = IntPtr.Zero
             };
+        }
 
+        private async void BuildClick(object sender, EventArgs e)
+        {
+            if (busy) return;
+            string deck = deckBox.Text.Trim();
+            string property = propertyBox.Text.Trim();
+            string keyword = keywordCombo.SelectedItem as string;
+            if (!File.Exists(deck) || !File.Exists(property) ||
+                string.IsNullOrEmpty(keyword))
+            {
+                LogError("Укажите существующие deck, файл свойства и keyword.");
+                return;
+            }
+
+            var options = ReadOptions();
             cancellation?.Dispose();
             cancellation = new CancellationTokenSource();
             var token = cancellation.Token;
@@ -263,62 +706,48 @@ namespace GrdeclPlugin
             string lastStage = string.Empty;
             NativeCore.ProgressCallback onProgress = (fraction, stage, _) =>
             {
-                // Проверка идёт прямо в рабочем потоке: отмена должна быстро
-                // дойти до ядра, а не ждать очереди BeginInvoke.
                 if (token.IsCancellationRequested) return 0;
                 if (fraction - lastFraction < 0.01 && stage == lastStage) return 1;
                 lastFraction = fraction;
                 lastStage = stage;
-                PostToUi(() => progressBar.Value = (int)(fraction * 100));
+                string label = StageLabel(stage);
+                int percent = (int)(Math.Max(0.0, Math.Min(1.0, fraction)) * 100);
+                PostToUi(() =>
+                {
+                    progressBar.Value = percent;
+                    stageLabel.Text = label;
+                });
                 return 1;
             };
 
-            buildButton.Enabled = false;
+            SetBusy(true);
             cancelButton.Enabled = true;
             progressBar.Value = 0;
+            stageLabel.Text = "Подготовка...";
             Log("Строим печатную модель...");
-            Task.Run(() =>
+            try
             {
-                try
-                {
-                    int triangles;
-                    double[] built = NativeCore.BuildMesh(deck, property, "FLUIDS",
-                                                          options, out triangles,
-                                                          onProgress);
-                    PostToUi(() =>
-                    {
-                        mesh = built;
-                        preview.SetMesh(built);
-                        progressBar.Value = 100;
-                        saveButton.Enabled = true;
-                        Log("Готово: " + triangles + " треугольников.");
-                    });
-                }
-                catch (NativeCore.BuildCancelledException)
-                {
-                    PostToUi(() =>
-                    {
-                        progressBar.Value = 0;
-                        Log("Отменено.");
-                    });
-                }
-                catch (Exception ex)
-                {
-                    PostToUi(() =>
-                    {
-                        progressBar.Value = 0;
-                        Log("Ошибка: " + ex.Message);
-                    });
-                }
-                finally
-                {
-                    PostToUi(() =>
-                    {
-                        buildButton.Enabled = true;
-                        cancelButton.Enabled = false;
-                    });
-                }
-            });
+                if (model == IntPtr.Zero) model = NativeCore.CreateModel();
+                await Task.Run(() => NativeCore.LoadModel(model, deck, property, keyword,
+                                                         options, onProgress));
+                RefreshModel("Готово.");
+            }
+            catch (NativeCore.BuildCancelledException)
+            {
+                progressBar.Value = 0;
+                Log("Отменено.");
+            }
+            catch (Exception ex)
+            {
+                progressBar.Value = 0;
+                LogError("Ошибка: " + ex.Message);
+            }
+            finally
+            {
+                cancelButton.Enabled = false;
+                stageLabel.Text = "";
+                SetBusy(false);
+            }
         }
 
         private void CancelClick(object sender, EventArgs e)
@@ -327,44 +756,176 @@ namespace GrdeclPlugin
             Log("Отмена запрошена...");
         }
 
-        private void SaveMeshClick(object sender, EventArgs e)
+        private async Task RunModelOp(Func<bool> operation, string caption, string done)
         {
-            if (mesh == null)
+            if (!hasModel || busy) return;
+            SetBusy(true);
+            Log(caption + "...");
+            try
             {
-                Log("Сначала постройте модель.");
-                return;
+                double[] built = null;
+                NativeCore.Stats stats = default(NativeCore.Stats);
+                int triangles = 0;
+                await Task.Run(() =>
+                {
+                    if (!operation())
+                        throw new InvalidOperationException(NativeCore.LastError());
+                    built = NativeCore.ModelMesh(model, out triangles);
+                    stats = NativeCore.ModelStats(model);
+                });
+                ApplyModel(built, stats, triangles);
+                Log(done);
             }
+            catch (Exception ex)
+            {
+                LogError("Ошибка: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private async Task RunEdit(int op, double a, double b, double c, double d,
+                                   string caption)
+        {
+            if (!hasModel || busy) return;
+            SetBusy(true);
+            Log(caption + "...");
+            try
+            {
+                double[] built = null;
+                NativeCore.Stats stats = default(NativeCore.Stats);
+                int triangles = 0;
+                await Task.Run(() =>
+                {
+                    if (!NativeCore.Edit(model, op, a, b, c, d))
+                        throw new InvalidOperationException(NativeCore.LastError());
+                    built = NativeCore.ModelMesh(model, out triangles);
+                    stats = NativeCore.ModelStats(model);
+                });
+                ApplyModel(built, stats, triangles);
+                Log("Готово: " + triangles.ToString("N0") + " треугольников.");
+            }
+            catch (Exception ex)
+            {
+                LogError("Ошибка: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private void RefreshModel(string message)
+        {
+            int triangles;
+            double[] built = NativeCore.ModelMesh(model, out triangles);
+            var stats = NativeCore.ModelStats(model);
+            ApplyModel(built, stats, triangles);
+            Log(message + " Треугольников: " + triangles.ToString("N0") + ".");
+        }
+
+        private void ApplyModel(double[] built, NativeCore.Stats stats, int triangles)
+        {
+            mesh = built;
+            hasModel = mesh != null && mesh.Length >= 9;
+            preview.SetMesh(mesh);
+            UpdateStatus(stats);
+        }
+
+        private void UpdateStatus(NativeCore.Stats? stats)
+        {
+            if (stats.HasValue)
+            {
+                lastStats = stats.Value;
+                string keyword = string.IsNullOrEmpty(stats.Value.property_keyword)
+                    ? (keywordCombo.SelectedItem as string ?? "—")
+                    : stats.Value.property_keyword;
+                statusLabel.Text = string.Format(
+                    "Печатное тело\nСвойство: {0} (код: {1})\nКлеток: {2:N0}\n" +
+                    "Треугольников: {3:N0}\nТела: {4:N0}\n" +
+                    "Габариты: {5:F1} × {6:F1} × {7:F1} мм\n" +
+                    "Объём: {8:F1} мм³\nWatertight: {9}",
+                    keyword, stats.Value.code, stats.Value.selected_cells,
+                    stats.Value.triangle_count, stats.Value.bodies,
+                    stats.Value.size_x, stats.Value.size_y, stats.Value.size_z,
+                    stats.Value.volume,
+                    stats.Value.watertight != 0 ? "да" : "нет");
+                editorStatus.Text = string.Format(
+                    "Редактор: печать, {0:N0} треугольников\nГабариты: {1:F1} × {2:F1} × {3:F1} мм",
+                    stats.Value.triangle_count, stats.Value.size_x,
+                    stats.Value.size_y, stats.Value.size_z);
+            }
+            UpdateEditorButtons();
+        }
+
+        private void UpdateEditorButtons()
+        {
+            bool ready = hasModel && !busy;
+            undoButton.Enabled = ready && lastStats.can_undo != 0;
+            redoButton.Enabled = ready && lastStats.can_redo != 0;
+            resetButton.Enabled = ready;
+            UpdateSaveButton();
+        }
+
+        private void UpdateSaveButton()
+        {
+            saveButton.Enabled = hasModel && !busy;
+        }
+
+        private void SetBusy(bool value)
+        {
+            busy = value;
+            useWaitCursor = value;
+            UpdateBuildButton();
+            UpdateEditorButtons();
+        }
+
+        private async void SaveMeshClick(object sender, EventArgs e)
+        {
+            if (!hasModel || busy) return;
+
+            int format = formatCombo.SelectedIndex;
+            string extension = format == NativeCore.FormatObj ? ".obj"
+                : format == NativeCore.FormatPly ? ".ply" : ".stl";
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Filter = "STL (*.stl)|*.stl|OBJ (*.obj)|*.obj|PLY (*.ply)|*.ply";
-                dialog.FilterIndex = 1;
-                dialog.FileName = "grdecl_print.stl";
+                dialog.Filter = format == NativeCore.FormatObj ? "OBJ (*.obj)|*.obj"
+                    : format == NativeCore.FormatPly ? "PLY (*.ply)|*.ply"
+                    : "STL (*.stl)|*.stl";
+                dialog.FileName = "grdecl_print" + extension;
                 dialog.AddExtension = true;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
-                string path = dialog.FileName;
-                string extension = Path.GetExtension(path).ToLowerInvariant();
+                SetBusy(true);
                 try
                 {
-                    switch (extension)
-                    {
-                        case ".obj":
-                            NativeCore.WriteObj(path, mesh);
-                            break;
-                        case ".ply":
-                            NativeCore.WritePly(path, mesh);
-                            break;
-                        default:
-                            NativeCore.WriteStl(path, mesh);
-                            break;
-                    }
+                    string path = dialog.FileName;
+                    await Task.Run(() => NativeCore.ExportModel(model, path, format));
                     Log("Сохранено: " + path);
                 }
                 catch (Exception ex)
                 {
-                    Log("Ошибка записи: " + ex.Message);
+                    LogError("Ошибка записи: " + ex.Message);
+                }
+                finally
+                {
+                    SetBusy(false);
                 }
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                cancellation?.Cancel();
+                cancellation?.Dispose();
+                NativeCore.DestroyModel(model);
+                model = IntPtr.Zero;
+            }
+            base.Dispose(disposing);
         }
     }
 }

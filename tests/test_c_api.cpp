@@ -129,6 +129,91 @@ int main() {
     check(mesh.vertices == nullptr && mesh.triangle_count == 0,
           "c_api: no mesh after cancel");
 
+    // Списки свойств и кодов.
+    char keywords[256] = {0};
+    check(grdecl_list_property_keywords(property.string().c_str(), keywords,
+                                        sizeof(keywords)) == 1,
+          "c_api: keywords listed");
+    check(std::string(keywords) == "FLUIDS", "c_api: keywords content");
+
+    const int code_count = grdecl_list_property_codes(
+        deck.string().c_str(), property.string().c_str(), "FLUIDS", nullptr, 0);
+    check(code_count == 1, "c_api: one property code");
+    if (code_count >= 1) {
+        std::vector<GrdeclCodeInfoC> codes(static_cast<size_t>(code_count));
+        check(grdecl_list_property_codes(deck.string().c_str(),
+                                         property.string().c_str(), "FLUIDS",
+                                         codes.data(), code_count) == code_count,
+              "c_api: codes filled");
+        check(codes[0].code == 5 && codes[0].total_cells == 1 &&
+                  codes[0].active_cells == 1,
+              "c_api: code fields");
+    }
+
+    // Модель с редактором.
+    GrdeclModelC* model = grdecl_model_create();
+    check(model != nullptr, "c_api: model created");
+    if (model != nullptr) {
+        options.progress = nullptr;
+        options.user_data = nullptr;
+        check(grdecl_model_load_print(model, deck.string().c_str(),
+                                      property.string().c_str(), "FLUIDS",
+                                      &options) == 1,
+              std::string("c_api: model loaded (") + grdecl_last_error() + ")");
+
+        GrdeclStatsC stats;
+        check(grdecl_model_stats(model, &stats) == 1 && stats.triangle_count > 0,
+              "c_api: model stats");
+        check(stats.code == 5 && stats.selected_cells == 1 && stats.bodies == 1 &&
+                  stats.volume > 0.0 && stats.watertight == 1 &&
+                  std::string(stats.property_keyword) == "FLUIDS",
+              "c_api: model statistics match Qt status");
+        const double base_min_x = stats.min_x;
+        const double base_max_x = stats.max_x;
+
+        check(grdecl_model_edit(model, GRDECL_EDIT_TRANSLATE, 10.0, 0.0, 0.0,
+                                0.0) == 1,
+              "c_api: model translate");
+        check(grdecl_model_stats(model, &stats) == 1 &&
+                  stats.min_x > base_min_x && stats.can_undo == 1,
+              "c_api: translate applied");
+
+        check(grdecl_model_undo(model) == 1, "c_api: model undo");
+        check(grdecl_model_stats(model, &stats) == 1 &&
+                  stats.min_x == base_min_x && stats.can_redo == 1,
+              "c_api: undo restored");
+
+        check(grdecl_model_redo(model) == 1, "c_api: model redo");
+        check(grdecl_model_reset(model) == 1, "c_api: model reset");
+        check(grdecl_model_stats(model, &stats) == 1 &&
+                  stats.max_x == base_max_x,
+              "c_api: reset restored");
+
+        GrdeclMeshC model_mesh;
+        check(grdecl_model_mesh(model, &model_mesh) == 1 &&
+                  model_mesh.triangle_count == stats.triangle_count,
+              "c_api: model mesh copy");
+        grdecl_free_mesh(&model_mesh);
+
+        const fs::path model_stl = dir / "model.stl";
+        const fs::path model_obj = dir / "model.obj";
+        const fs::path model_ply = dir / "model.ply";
+        check(grdecl_model_export(model, model_stl.string().c_str(),
+                                  GRDECL_FORMAT_STL) == 1 &&
+                  fs::exists(model_stl),
+              "c_api: model STL export");
+        check(grdecl_model_export(model, model_obj.string().c_str(),
+                                  GRDECL_FORMAT_OBJ) == 1 &&
+                  fs::exists(model_obj),
+              "c_api: model OBJ export");
+        check(grdecl_model_export(model, model_ply.string().c_str(),
+                                  GRDECL_FORMAT_PLY) == 1 &&
+                  fs::exists(model_ply),
+              "c_api: model PLY export");
+
+        grdecl_model_destroy(model);
+    }
+
     fs::remove_all(dir);
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";

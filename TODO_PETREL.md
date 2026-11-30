@@ -162,14 +162,32 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   (`ToggleWindow` → `GrdeclWindow`). `ToggleWindowManifest` добавляется в
   `ModuleManifest` в `OnLoad` — Petrel регистрирует окно сам.
   Окно открывается через **View → Window** → `GRDECL` (только при открытом
-  проекте); ribbon-кнопка — позже.
-- [x] Dockable-панель (WinForms UserControl):
-  - [x] выбор deck (`.GRDECL`);
-  - [x] выбор дискретного свойства (файл, авто-поиск в `paramaters/`);
-  - [x] выбор кода;
-  - [x] параметры печати;
-  - [x] лог, `ProgressBar` и кнопка «Отмена»;
-  - [x] 3D-превью (GDI+, вращение мышью, зум колесом, масштаб под размер панели).
+  проекте).
+- [x] Ribbon-команда `GrdeclPlugin.ShowWindow`:
+  - `GrdeclCommand.cs` — `SimpleCommandHandler`, открывает `GrdeclWindow`;
+  - регистрация в `OnIntegrate` через `PetrelSystem.CommandManager`;
+  - `PetrelConfig.xml` (embedded resource) добавляет кнопку `GRDECL` в
+    `Platform.CommandGroups.InsertObjects` в `OnIntegratePresentation`.
+  - [ ] Проверить на VM, что группа InsertObjects в 2018.2 называется так же;
+        при другом имени поправить `PetrelConfig.xml`.
+- [x] Dockable-панель (WinForms UserControl) с вкладками:
+  - [x] «Данные»: deck, файл свойства, keyword (список из файла), код
+        (список с активными/всего ячейками), «Построить»;
+  - [x] «Параметры»: размер, шаг XY, шаг Z, вертикаль, largest;
+  - [x] «Редактор»: undo/redo/сброс, сдвиг Z, поворот 90°, «на стол»,
+        «центр XY», отсечение Z, largest, удаление мелких, статистика;
+  - [x] «Экспорт»: STL/OBJ/PLY текущего состояния после правок;
+  - [x] лог (ошибки красным), `ProgressBar`, подпись стадии и кнопка «Отмена»;
+  - [x] статус как в Qt: свойство/код, клетки, треугольники, тела, габариты,
+        объём, `watertight`;
+  - [x] код по умолчанию 5, иначе самый крупный по активным ячейкам (как в Qt);
+  - [x] «Построить» неактивна, пока не выбраны deck/свойство/keyword/код;
+  - [x] 3D-превью: программный Z-буфер + кэш проекции вместо 200k GDI+-вызовов
+        и сортировки списка объектов (вращение, зум, сброс, адаптивный размер).
+- [x] Handle-API в `grdecl_core` для панели: списки keyword/кодов, модель с
+      редактором (`grdecl_model_*`), статистика (`GrdeclStatsC`: код, клетки,
+      тела, объём, watertight, keyword) и экспорт.
+- [x] Тест `c_api` проверяет новые поля статистики; CTest 7/7 проходит.
 - [ ] Чтение grid/property напрямую из Petrel data model (сейчас файлы на диске).
 - [x] P/Invoke `grdecl_core.dll` (x64, cdecl) — цель `grdecl_core_shared` в CMake.
 - [x] Экспорт меша на диск: STL, OBJ, PLY (`grdecl_write_stl/obj/ply` в C API).
@@ -208,7 +226,9 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 ## 9. Риски
 
 - [x] Petrel SDK/VM отсутствуют — сборка плагина откладывается. (VM есть, SDK не нужен.)
-- [ ] 3D-превью внутри Petrel может конфликтовать с OpenGL/Petrel UI.
+- [x] 3D-превью внутри Petrel может конфликтовать с OpenGL/Petrel UI:
+      превью на GDI+ (`Bitmap` + Z-буфер), без OpenGL. Производительность на
+      200k треугольников обеспечена кэшем проекции и растеризацией одним Bitmap.
 - [x] Ломаный Petrel может не загрузить самописный модуль. (Загружает.)
 - [ ] Золотые STL отсутствуют — строгая проверка откладывается.
 - [x] Парсер переписан на потоковый: deck и токены не собираются в память,

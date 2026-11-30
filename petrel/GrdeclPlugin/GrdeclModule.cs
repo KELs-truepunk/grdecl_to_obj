@@ -17,7 +17,9 @@
 // Диагностика: %TEMP%\GrdeclPlugin.log.
 // -----------------------------------------------------------------------------
 using System;
+using System.IO;
 using Slb.Ocean.Core;
+using Slb.Ocean.Petrel;
 using Slb.Ocean.Petrel.Extensibility;
 using Slb.Ocean.Petrel.UI;
 
@@ -28,6 +30,7 @@ namespace GrdeclPlugin
     public sealed class GrdeclModule : PetrelModule
     {
         private const string WindowId = "GRDECL";
+        private const string ConfigResource = "GrdeclPlugin.PetrelConfig.xml";
 
         protected override void OnLoad(ModuleManifest manifest)
         {
@@ -58,11 +61,51 @@ namespace GrdeclPlugin
         protected override void OnIntegrate(ModuleContext context)
         {
             PluginLog.Write("GrdeclModule.OnIntegrate");
+            try
+            {
+                // Команда должна существовать до загрузки UX-конфигурации,
+                // которая ставит её на ribbon.
+                PetrelSystem.CommandManager.CreateCommand(
+                    GrdeclShowWindowCommand.Id, new GrdeclShowWindowCommand());
+                PluginLog.Write("GrdeclModule.OnIntegrate: команда " +
+                                GrdeclShowWindowCommand.Id + " зарегистрирована");
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Write("GrdeclModule.OnIntegrate: ошибка регистрации команды", ex);
+            }
         }
 
         protected override void OnIntegratePresentation(ModuleContext context)
         {
             PluginLog.Write("GrdeclModule.OnIntegratePresentation");
+            try
+            {
+                string config = ReadConfig();
+                if (string.IsNullOrEmpty(config))
+                {
+                    PluginLog.Write("GrdeclModule: PetrelConfig.xml не найден в ресурсах");
+                    return;
+                }
+                PetrelSystem.ConfigurationService.AddConfiguration(config);
+                PluginLog.Write("GrdeclModule: UX-конфигурация добавлена");
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Write("GrdeclModule: ошибка UX-конфигурации", ex);
+            }
+        }
+
+        private static string ReadConfig()
+        {
+            Stream stream = typeof(GrdeclModule).Assembly
+                .GetManifestResourceStream(ConfigResource);
+            if (stream == null) return null;
+            using (stream)
+            using (var reader = new StreamReader(stream))
+            {
+                return reader.ReadToEnd();
+            }
         }
 
         protected override void OnDisintegrate(ModuleContext context)
