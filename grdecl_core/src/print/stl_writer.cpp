@@ -65,4 +65,40 @@ bool write_binary_stl(const std::string& path, const TriangleMesh& mesh) {
     return out.good();
 }
 
+bool read_binary_stl(const std::string& path, TriangleMesh& mesh) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) return false;
+
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size < 84) return false;
+    in.seekg(0, std::ios::beg);
+
+    std::array<char, 80> header{};
+    in.read(header.data(), header.size());
+    uint32_t count = 0;
+    in.read(reinterpret_cast<char*>(&count), sizeof(count));
+    if (!in || count == 0) return false;
+
+    const std::streamoff expected = 84 + 50 * static_cast<std::streamoff>(count);
+    if (size != expected) return false;
+
+    mesh.vertices.clear();
+    mesh.vertices.reserve(static_cast<size_t>(count) * 9);
+    for (uint32_t triangle = 0; triangle < count; ++triangle) {
+        std::array<float, 12> facet{}; // нормаль + 9 координат
+        in.read(reinterpret_cast<char*>(facet.data()), sizeof(facet));
+        uint16_t attribute = 0;
+        in.read(reinterpret_cast<char*>(&attribute), sizeof(attribute));
+        if (!in) {
+            mesh.vertices.clear();
+            return false;
+        }
+        for (size_t i = 3; i < facet.size(); ++i) {
+            mesh.vertices.push_back(static_cast<double>(facet[i]));
+        }
+    }
+    return true;
+}
+
 } // namespace grdecl_print

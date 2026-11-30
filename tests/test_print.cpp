@@ -189,6 +189,32 @@ void test_single_cell_deck() {
               static_cast<uintmax_t>(84 + 50 * result.triangles),
           "deck: binary STL size");
 
+    // Round-trip: записанный STL читаем обратно и сравниваем с исходным мешем.
+    // Эталонные STL из релиза отсутствуют, поэтому проверяем сами себя:
+    // треугольники, watertight и объём не должны измениться после записи.
+    grdecl_print::TriangleMesh restored;
+    check(grdecl_print::read_binary_stl(stl.string(), restored),
+          "deck: STL read back");
+    check(restored.vertices.size() == mesh.vertices.size(),
+          "deck: STL round-trip triangle count");
+    bool same_vertices = restored.vertices.size() == mesh.vertices.size();
+    if (same_vertices) {
+        for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+            if (restored.vertices[i] !=
+                static_cast<double>(static_cast<float>(mesh.vertices[i]))) {
+                same_vertices = false;
+                break;
+            }
+        }
+    }
+    check(same_vertices, "deck: STL round-trip vertex coordinates");
+    const auto restored_validation = grdecl_print::validate_mesh(restored);
+    check(restored_validation.watertight && restored_validation.consistent_winding,
+          "deck: restored STL is watertight (" + restored_validation.error + ")");
+    check(std::abs(restored_validation.volume - validation.volume) <=
+              1e-6 * std::max(1.0, std::abs(validation.volume)),
+          "deck: STL round-trip volume");
+
     const fs::path obj = dir / "body.obj";
     const fs::path ply = dir / "body.ply";
     check(grdecl_print::write_obj(obj.string(), mesh) &&
