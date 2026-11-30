@@ -82,6 +82,11 @@ add_executable(grdecl_bench cli/grdecl_bench.cpp)
 target_link_libraries(grdecl_bench PRIVATE grdecl_core)
 set_target_properties(grdecl_bench PROPERTIES AUTOMOC OFF)
 
+# Пакетный экспорт печатной модели в STL/OBJ/PLY без Petrel и GUI.
+add_executable(grdecl_export cli/grdecl_export.cpp)
+target_link_libraries(grdecl_export PRIVATE grdecl_core)
+set_target_properties(grdecl_export PROPERTIES AUTOMOC OFF)
+
 # Тесты ядра.
 add_executable(test_zcorn tests/test_zcorn.cpp)
 target_link_libraries(test_zcorn PRIVATE grdecl_core)
@@ -120,4 +125,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL")
     target_compile_definitions(test_print_ach PRIVATE GRDECL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     set_target_properties(test_print_ach PROPERTIES AUTOMOC OFF)
     add_test(NAME print_ach COMMAND test_print_ach)
+
+    add_test(NAME export_ach COMMAND grdecl_export
+        "${CMAKE_SOURCE_DIR}/ach/ach.GRDECL"
+        "${CMAKE_CURRENT_BINARY_DIR}/ach_export.stl")
+    set_tests_properties(export_ach PROPERTIES
+        PASS_REGULAR_EXPRESSION "saved 211664 triangles")
 endif()
