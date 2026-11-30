@@ -73,6 +73,12 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - [x] `D`/`d`-экспонента;
   - [x] INCLUDE, вложенность и защита от циклов.
 - [x] Добавить CLI-цель `grdecl_cli` для проверки ядра без GUI.
+- [x] Валидация размеров массивов против `SPECGRID`
+      (`parser/deck_validation.hpp`): `COORD = 6*(NX+1)*(NY+1)`,
+      `ZCORN = 8*NX*NY*NZ`, `ACTNUM/property = NX*NY*NZ`. Ошибка называет
+      keyword, ожидаемое/фактическое число значений и файл. Отсутствующий
+      `ACTNUM` для обычной сетки допустим. Тесты — в `parser` и `print`;
+      проверено на сокращённом `ZCORN` в CLI.
 - [x] Проверить на `ach/ach.GRDECL`, что сетка строится без ошибок.
 - [ ] Полный перебор всех пилларов для проверки top ZCORN не использовать:
       на границе top ZCORN может быть ниже верха пиллара из COORD.

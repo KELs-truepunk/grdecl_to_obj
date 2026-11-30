@@ -12,7 +12,8 @@
 grdecl_to_obj/
 ├─ grdecl_core/                  # Библиотека ядра (C++17, без Qt/VTK)
 │  ├─ include/
-│  │  ├─ parser/                 # потоковый парсер GRDECL
+│  │  ├─ parser/                 # потоковый парсер GRDECL + валидация размеров
+│  │  │                          #   (deck_validation.hpp)
 │  │  ├─ grid_builder/           # corner-point → треугольники
 │  │  ├─ obj_exporter/           # экспорт OBJ (новый)
 │  │  ├─ obj_exporter_legacy/    # старый экспорт OBJ
