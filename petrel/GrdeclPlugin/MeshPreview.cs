@@ -184,7 +184,7 @@ namespace GrdeclPlugin
         private void DrawTriangles(int triangles)
         {
             // Нормализованный источник света в координатах камеры.
-            const double lx = 0.35, ly = 0.50, lz = 0.79;
+            const float lx = 0.35f, ly = 0.50f, lz = 0.79f;
 
             for (int t = 0; t < triangles; ++t)
             {
@@ -218,7 +218,8 @@ namespace GrdeclPlugin
                 int r = Math.Min(255, (int)(70 + 150 * k));
                 int g = Math.Min(255, (int)(45 + 115 * k));
                 int blue = Math.Min(255, (int)(20 + 40 * k));
-                int color = unchecked((int)(0xFF000000 | (r << 16) | (g << 8) | blue));
+                uint argb = 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | (uint)blue;
+                int color = unchecked((int)argb);
 
                 float inv = 1.0f / area;
                 // Камера смотрит вдоль -viewZ: чем больше viewZ, тем ближе

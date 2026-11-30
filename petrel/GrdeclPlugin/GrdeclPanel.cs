@@ -61,7 +61,7 @@ namespace GrdeclPlugin
         private readonly Label statusLabel = new Label();
         private readonly Label stageLabel = new Label();
         private readonly Label editorStatus = new Label();
-        private readonly TextBox logBox = new TextBox();
+        private readonly RichTextBox logBox = new RichTextBox();
         private readonly MeshPreview preview = new MeshPreview();
 
         private CancellationTokenSource cancellation;
@@ -877,7 +877,7 @@ namespace GrdeclPlugin
         private void SetBusy(bool value)
         {
             busy = value;
-            useWaitCursor = value;
+            UseWaitCursor = value;
             UpdateBuildButton();
             UpdateEditorButtons();
         }
