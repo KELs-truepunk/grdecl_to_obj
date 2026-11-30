@@ -35,5 +35,5 @@ Petrel Qt/VTK не требуют.
 | MSBuild | 17.14 |
 | Упаковщик | `PluginPackager.exe` из каталога Petrel |
 
-Подробности подготовки VM и известных граблей — `petrel/VM_SETUP.md` и
-`petrel/README.md`.
+Подробности подготовки VM и известных граблей — `apps/petrel_plugin/VM_SETUP.md` и
+`apps/petrel_plugin/README.md`.

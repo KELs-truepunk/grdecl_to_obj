@@ -1,7 +1,7 @@
 # TODO: GRDECL → печатная модель + плагин Petrel 2018
 
 Ветка: `feature/grdecl-core-petrel-plugin`
-Папка нового ядра: `grdecl_core/`
+Папка нового ядра: `libs/grdecl_core/`
 Дата: 2026-11-28, обновлено 2026-11-30
 
 Старый `TODO.md` не удалять — он остаётся историческим списком.
@@ -42,13 +42,13 @@
 ## 1. Структура репозитория
 
 ```
-grdecl_core/              — новое ядро без Qt/VTK
+libs/grdecl_core/              — новое ядро без Qt/VTK
   include/                — публичные заголовки (parser, grid, print, editor, c_api)
   src/                    — реализация
-src/main_window/          — Qt6 + VTK приложение (режимы «Сетка» и «Печать»)
-cli/                      — grdecl_cli
-grdecl_core/src/c_api/    — extern "C" API для P/Invoke
-petrel/GrdeclPlugin/      — Ocean 2018 C# solution (скелет + standalone-харнесс)
+apps/qt_viewer/src/main_window/          — Qt6 + VTK приложение (режимы «Сетка» и «Печать»)
+apps/cli/                      — grdecl_cli
+libs/grdecl_core/src/c_api/    — extern "C" API для P/Invoke
+apps/petrel_plugin/GrdeclPlugin/      — Ocean 2018 C# solution (скелет + standalone-харнесс)
 tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 ```
 
@@ -100,7 +100,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
         обратно; тест `print` сравнивает треугольники, координаты (с точностью
         до float), watertight и объём. Внешние инструменты и золотые STL
         не используются по решению пользователя.
-- [x] Прогресс и отмена: `grdecl_core/include/core/progress.hpp`,
+- [x] Прогресс и отмена: `libs/grdecl_core/include/core/progress.hpp`,
       callback в `PrintOptions` и `Parser`, C API
       `GrdeclProgressCallback` (0 = отмена), Qt `QProgressDialog` + `QtConcurrent`
       и Petrel `ProgressBar` + «Отмена». teсты: `print`, `c_api`.
@@ -173,13 +173,13 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Удаление связных компонентов, «оставить наибольшее тело».
 - [x] Экспорт STL/OBJ/PLY с учётом правок.
 
-Редактор вынесен в `grdecl_core/include/editor/mesh_editor.hpp` и подключён
+Редактор вынесен в `libs/grdecl_core/include/editor/mesh_editor.hpp` и подключён
 к обоим режимам GUI; тест `editor` проверяет transform/clip/undo/redo и то,
 что после clip поверхность остаётся watertight.
 
 ## 6. Этап 4. Плагин Petrel 2018 (Ocean)
 
-- [x] Создать `petrel/GrdeclPlugin` (C#): csproj, P/Invoke, панель, превью, харнесс.
+- [x] Создать `apps/petrel_plugin/GrdeclPlugin` (C#): csproj, P/Invoke, панель, превью, харнесс.
 - [x] Целевой framework: **v4.7.2** (v4.6.1 targeting pack на VM неполный →
   MSB3644), Ocean-сборки из `C:\Program Files\Schlumberger\Petrel 2018\Public`.
 - [x] Ocean module (`PetrelModule`, `[assembly: ModuleAttribute]`) и dockable-окно
@@ -218,7 +218,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] P/Invoke `grdecl_core.dll` (x64, cdecl) — цель `grdecl_core_shared` в CMake.
 - [x] Экспорт меша на диск: STL, OBJ, PLY (`grdecl_write_stl/obj/ply` в C API).
 - [x] Сборка `.pip` (`PluginPackager.exe /p`, 87 КБ, `Plugin.xml` + manifest + DLL).
-- [x] Скрипт установки без Plugin Manager: `petrel/install_plugin.ps1`
+- [x] Скрипт установки без Plugin Manager: `apps/petrel_plugin/install_plugin.ps1`
       (распаковка `.pip`, копирование в `Extensions\GrdeclPlugin`, запись в
       пользовательский `PluginManagerSettings.xml` с бэкапом).
 - [x] Проверить появление окна `GRDECL` внутри Petrel 2018.2 — окно открывается
@@ -226,7 +226,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
       `%TEMP%\GrdeclPlugin.log`).
 - [x] Проверен в Petrel полный цикл: deck → свойство → «Построить» → STL/OBJ/PLY
       (подтверждено пользователем 2026-11-30).
-- [x] Инструкция для VM: `petrel/README.md`.
+- [x] Инструкция для VM: `apps/petrel_plugin/README.md`.
 - [x] Fallback: standalone-харнесс `Program.cs` позволяет проверить панель без Petrel.
 
 ## 7. Этап 5. Сборка, упаковка, документация
@@ -236,7 +236,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Отдельные цели: `grdecl_core`, `grdecl_core_shared` (Windows), `grdecl_cli`,
       `grdecl_bench`, `grdecl_export`, `grdecl_viewer`.
 - [x] Корневой `README.md`: сборка, запуск, параметры печатного режима.
-- [x] README для Petrel-плагина (`petrel/README.md`).
+- [x] README для Petrel-плагина (`apps/petrel_plugin/README.md`).
 - [x] Тесты в CTest (8 тестов, включая `ach` и пакетный экспорт).
 - [x] Зафиксировать версии Qt/VTK/MSVC/Ocean: `docs/ENVIRONMENT.md`.
 
@@ -251,7 +251,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
       (сборки `Public\Slb.Ocean.*`, отдельный SDK не нужен).
 - [x] Плагин загружается в Petrel и открывает панель.
 - [x] Плагин внутри Petrel проходит цикл deck → свойство → STL/OBJ/PLY.
-- [x] Есть инструкция для повторной сборки на VM (`petrel/README.md`).
+- [x] Есть инструкция для повторной сборки на VM (`apps/petrel_plugin/README.md`).
 
 ## 9. Риски
 
@@ -281,7 +281,7 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   Git 2.56.
 - `cmake -DGRDECL_BUILD_GUI=OFF` собирает `grdecl_core.dll` и `grdecl_cli.exe`
   без правок исходников (POSIX-заголовков в ядре нет).
-- `dumpbin /exports` → **19 символов** (полный список в `petrel/README.md`);
+- `dumpbin /exports` → **19 символов** (полный список в `apps/petrel_plugin/README.md`);
   имена совпадают с `NativeCore.cs`.
 - Standalone-харнесс собран (`msbuild ... /p:OutputPath=bin\x64\Release\`),
   открывается и строит `ach`: 211 664 треугольника.
@@ -310,8 +310,11 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
     «Plug-in is registered in more than one provider»;
   - окно видно только при открытом проекте; вкладка подписывается через
     `ToggleWindow.ToString()`.
-- [ ] После 3 декабря: переезд в `libs/` + `apps/`, README в каждом каталоге,
-      шапки-комментарии в ключевых файлах (см. `docs/PROJECT_MAP.md`).
+- [x] Переезд в `libs/` + `apps/` выполнен досрочно по просьбе пользователя
+      (2026-11-30): `libs/grdecl_core`, `apps/{cli,qt_viewer,petrel_plugin}`,
+      тесты остались в корне. Пути в CMake, скриптах и документации обновлены,
+      README добавлены в каждый каталог. Шапки-комментарии — частично
+      (см. `docs/PROJECT_MAP.md`).
 
 ## 11. UI-стиль плагина (макет Canva)
 
@@ -326,9 +329,9 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
       вариант, полный XAML) vs кастомная отрисовка WinForms.
 - [ ] 3D-превью оставить на GDI+ внутри `WindowsFormsHost` — WPF `Viewport3D`
       не тянет 200k+ треугольников.
-- [ ] Вынести тему в `petrel/GrdeclPlugin/Theme.cs` / `Theme.xaml`
+- [ ] Вынести тему в `apps/petrel_plugin/GrdeclPlugin/Theme.cs` / `Theme.xaml`
       (две палитры: тёмная и светлая тема Petrel).
 - [ ] Стилизовать: поля ввода, кнопки, прогрессбар, лог, чекбоксы, спинбоксы.
 - [ ] Проверить шрифты: только системные или приложить файл + лицензию.
-- [ ] Собрать standalone-харнесс со стилем и приложить скриншот в `petrel/`.
+- [ ] Собрать standalone-харнесс со стилем и приложить скриншот в `apps/petrel_plugin/`.
 - [ ] Перенести тот же стиль в dockable-панель Petrel и проверить в 2018.2.

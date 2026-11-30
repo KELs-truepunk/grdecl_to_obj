@@ -1,38 +1,34 @@
 # grdecl_core
 
-Новое ядро проекта GRDECL без зависимостей от Qt и VTK.
+Ядро GRDECL без зависимостей от Qt и VTK. Используется тремя приложениями:
 
-Планируется использовать в трёх местах:
+- `grdecl_viewer` (`apps/qt_viewer`) — standalone-просмотрщик;
+- `grdecl_cli`, `grdecl_bench`, `grdecl_export` (`apps/cli`);
+- `grdecl_core.dll` — Ocean-плагин Petrel 2018 (`apps/petrel_plugin`, P/Invoke).
 
-- `grdecl_viewer` — standalone-приложение на Qt6 + VTK;
-- `grdecl_cli` — консольная проверка и вызов из Petrel;
-- `grdecl_core.dll` — библиотека для Ocean-плагина Petrel 2018 (P/Invoke).
+## Состав
 
-## Структура
+| Каталог | Что делает |
+|---|---|
+| `include/parser`, `src/parser` | потоковый `Parser` (INCLUDE, RLE `n*value`, `D`-экспонента) и валидация размеров против SPECGRID |
+| `include/grid_builder`, `src/grid_builder` | corner-point геометрия, `z = -depth`, порядок вершин `vtkHexahedron` |
+| `include/print`, `src/print` | печатный пайплайн: выбор ячеек по коду, сэмплинг, marching tetrahedra, STL/OBJ/PLY, watertight-проверка |
+| `include/editor`, `src/editor` | transform/clip/undo/redo печатного меша и обычной сетки |
+| `include/{stl,obj,ply,vtk,vtu}_exporter` | экспортёры без VTK |
+| `include/c_api`, `src/c_api` | плоский C API (19 экспортов) для Petrel |
 
+## Сборка
+
+Ядро — объектная библиотека `grdecl_core_objects`, из которой собраны
+статическая `grdecl_core` и (на Windows) `grdecl_core_shared`. Сборка не требует
+Qt/VTK:
+
+```sh
+cmake -S . -B build -DGRDECL_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target grdecl_core
 ```
-include/parser/                 — Parser (GRDECL, INCLUDE, RLE)
-include/grid_builder/           — GridBuilder (corner-point геометрия)
-include/obj_exporter/           — экспорт в OBJ (оптимизированный)
-include/obj_exporter_legacy/    — экспорт в OBJ (старый вариант)
-include/stl_exporter/           — экспорт в STL
-include/ply_exporter/           — экспорт в PLY
-include/vtk_exporter/           — экспорт в текстовый VTK
-include/vtu_exporter/           — экспорт в VTU
-src/<module>/                   — реализация
-tests/                          — тесты (пока в корне tests/)
-```
 
-Библиотека `grdecl_core` — статическая, без Qt/VTK. GUI подключает её через
-`target_link_libraries`, заголовки доступны по префиксу `<module>/<name>.hpp`.
+Полигонизация по z-слоям использует `std::thread`; `GRDECL_NO_THREADS=1`
+отключает потоки и даёт тот же результат последовательно.
 
-## Что войдёт в ядро
-
-- [x] парсер GRDECL (INCLUDE, RLE `n*value`) — `D`-экспонента и защита от циклов в работе;
-- [x] корректная геометрия corner-point по COORD/ZCORN, `z = -depth`;
-- [x] экспортёры OBJ/STL/PLY/VTK/VTU (текстовые, без VTK);
-- [ ] выбор активных ячеек по свойству;
-- [ ] печатный пайплайн: voxel-сэмплинг, marching cubes, watertight STL;
-- [ ] C API для P/Invoke.
-
-Подробный план и статус — в `../TODO_PETREL.md`.
+Актуальные статусы и план — `../../TODO_PETREL.md`.

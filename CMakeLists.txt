@@ -27,7 +27,7 @@ enable_testing()
 find_package(Threads REQUIRED)
 
 # Ядро без Qt/VTK: парсер, геометрия, экспортёры.
-add_subdirectory(grdecl_core)
+add_subdirectory(libs/grdecl_core)
 target_link_libraries(grdecl_core_objects PUBLIC Threads::Threads)
 target_link_libraries(grdecl_core PUBLIC Threads::Threads)
 
@@ -35,10 +35,10 @@ target_link_libraries(grdecl_core PUBLIC Threads::Threads)
 if(WIN32)
     add_library(grdecl_core_shared SHARED
         $<TARGET_OBJECTS:grdecl_core_objects>
-        grdecl_core/src/c_api/grdecl_c_api.cpp
+        libs/grdecl_core/src/c_api/grdecl_c_api.cpp
     )
     target_include_directories(grdecl_core_shared PUBLIC
-        ${CMAKE_SOURCE_DIR}/grdecl_core/include
+        ${CMAKE_SOURCE_DIR}/libs/grdecl_core/include
     )
     target_compile_features(grdecl_core_shared PUBLIC cxx_std_17)
     target_compile_definitions(grdecl_core_shared PRIVATE GRDECL_CORE_SHARED)
@@ -52,11 +52,13 @@ endif()
 # GUI на Qt6 + VTK.
 if(GRDECL_BUILD_GUI)
     add_executable(grdecl_viewer
-        main.cpp
-        src/main_window/main_window.cpp
+        apps/qt_viewer/main.cpp
+        apps/qt_viewer/src/main_window/main_window.cpp
     )
 
-    target_include_directories(grdecl_viewer PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_include_directories(grdecl_viewer PRIVATE
+        ${CMAKE_SOURCE_DIR}/apps/qt_viewer/src
+    )
 
     target_link_libraries(grdecl_viewer PRIVATE
         grdecl_core
@@ -73,17 +75,17 @@ if(GRDECL_BUILD_GUI)
 endif()
 
 # Консольная проверка ядра без GUI.
-add_executable(grdecl_cli cli/grdecl_cli.cpp)
+add_executable(grdecl_cli apps/cli/grdecl_cli.cpp)
 target_link_libraries(grdecl_cli PRIVATE grdecl_core)
 set_target_properties(grdecl_cli PROPERTIES AUTOMOC OFF)
 
 # Замер времени по стадиям + контрольная сумма результата (детерминизм).
-add_executable(grdecl_bench cli/grdecl_bench.cpp)
+add_executable(grdecl_bench apps/cli/grdecl_bench.cpp)
 target_link_libraries(grdecl_bench PRIVATE grdecl_core)
 set_target_properties(grdecl_bench PROPERTIES AUTOMOC OFF)
 
 # Пакетный экспорт печатной модели в STL/OBJ/PLY без Petrel и GUI.
-add_executable(grdecl_export cli/grdecl_export.cpp)
+add_executable(grdecl_export apps/cli/grdecl_export.cpp)
 target_link_libraries(grdecl_export PRIVATE grdecl_core)
 set_target_properties(grdecl_export PROPERTIES AUTOMOC OFF)
 

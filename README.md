@@ -42,7 +42,7 @@ cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli 
 ```
 
 `grdecl_core.dll` экспортирует 19 C-функций для P/Invoke. Полный список —
-`petrel/README.md`.
+`apps/petrel_plugin/README.md`.
 
 ### С Qt/VTK-просмотрщиком
 
@@ -101,5 +101,5 @@ GRDECL_NO_THREADS=1 grdecl_bench deck.GRDECL   # последовательно
 ## Petrel
 
 Плагин Ocean 2018 (C# /.NET 4.7.2, P/Invoke в `grdecl_core.dll`), сборка `.pip`,
-установка и проверка в Petrel 2018.2 описаны в `petrel/README.md`; подготовка
-VM — в `petrel/VM_SETUP.md`. Qt-окно в Petrel не переносится.
+установка и проверка в Petrel 2018.2 описаны в `apps/petrel_plugin/README.md`; подготовка
+VM — в `apps/petrel_plugin/VM_SETUP.md`. Qt-окно в Petrel не переносится.

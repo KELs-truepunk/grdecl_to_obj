@@ -2,7 +2,7 @@
 #
 # Run in a normal PowerShell (administrator not required):
 #
-#   powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\diagnose_plugin.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\work\grdecl\apps\petrel_plugin\diagnose_plugin.ps1
 #
 # Result: %USERPROFILE%\Desktop\grdecl_diag.txt
 #

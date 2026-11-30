@@ -7,7 +7,7 @@
 ## Что отдать прямо сейчас
 
 1. `docs/UI_INVENTORY.md` — полный список вкладок, контролов и состояний
-   (актуализирован по `petrel/GrdeclPlugin/GrdeclPanel.cs`).
+   (актуализирован по `apps/petrel_plugin/GrdeclPlugin/GrdeclPanel.cs`).
 2. Скриншот панели `GRDECL` внутри Petrel (пустое состояние и модель с превью).
    Скриншот может сделать только на VM с открытым проектом; без него дизайнер
    рисует по инвентарю.
@@ -29,13 +29,13 @@
 
 ## Что делаем после получения макета
 
-- `petrel/GrdeclPlugin/Theme.cs` / `Theme.xaml` — вынести цвета, отступы,
+- `apps/petrel_plugin/GrdeclPlugin/Theme.cs` / `Theme.xaml` — вынести цвета, отступы,
   радиусы, состояния кнопок; не размазывать стиль по `GrdeclPanel.cs`.
 - Рассмотреть WPF `UserControl` через `ElementHost` для сложного макета.
   **3D-превью остаётся GDI+** внутри `WindowsFormsHost`: `Viewport3D` не тянет
   200k+ треугольников.
 - Применить стиль к standalone-харнессу и к dockable-панели, приложить
-  скриншоты в `petrel/`.
+  скриншоты в `apps/petrel_plugin/`.
 
 ## Что НЕ передавать на дизайн
 
@@ -49,7 +49,7 @@
 
 ```bat
 cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli
-petrel\package.cmd
+apps\petrel_plugin\package.cmd
 ```
 
 Petrel закрыт → `install_plugin.ps1` → открыть проект → **View → Window → GRDECL**

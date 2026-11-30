@@ -101,7 +101,7 @@ cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli
 dumpbin /exports build-win\Release\grdecl_core.dll
 ```
 
-Ожидаемые экспорты (19 символов, полный список — в `petrel/README.md`):
+Ожидаемые экспорты (19 символов, полный список — в `apps/petrel_plugin/README.md`):
 
 - `grdecl_find_property_file`, `grdecl_build_print_mesh`, `grdecl_free_mesh`,
   `grdecl_last_error`, `grdecl_write_stl`, `grdecl_write_obj`, `grdecl_write_ply`;
@@ -127,4 +127,4 @@ cmake --build build-win --config Release --target grdecl_bench
 1. Собрать standalone-харнесс `GrdeclPlugin.csproj` без `OCEAN_SDK`.
 2. Проверить P/Invoke, прогресс, отмену и запись STL.
 3. Подключить Ocean SDK, дописать `GrdeclModule.cs`, собрать `.pip`, поставить в Petrel.
-4. Зафиксировать версии в `petrel/README.md`.
+4. Зафиксировать версии в `apps/petrel_plugin/README.md`.

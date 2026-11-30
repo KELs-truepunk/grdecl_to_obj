@@ -19,20 +19,20 @@
 #
 # Run in PowerShell as administrator, Petrel must be closed:
 #
-#   powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\install_plugin.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\work\grdecl\apps\petrel_plugin\install_plugin.ps1
 #
 # Parameters:
 #   -PipPath  path to GrdeclPlugin.pip
 #   -InstallDir  plugin folder (default <Petrel>\Extensions\GrdeclPlugin)
 #
 # Why Extensions: Petrel loads plug-ins only from its own Extensions folder.
-# Before re-packing run petrel\package.cmd: it removes the installed copy,
+# Before re-packing run apps\petrel_plugin\package.cmd: it removes the installed copy,
 # otherwise PluginPackager fails with
 # "conflicts with the same library in .\Extensions\GrdeclPlugin".
 #
 param(
     [string]$PetrelHome    = "C:\Program Files\Schlumberger\Petrel 2018",
-    [string]$PipPath       = "C:\work\grdecl\petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.pip",
+    [string]$PipPath       = "C:\work\grdecl\apps\petrel_plugin\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.pip",
     [string]$InstallDir    = "",
     [string]$MachineSettings = "C:\ProgramData\Schlumberger\Petrel\2018\PluginManagerSettings.xml",
     [string]$UserSettings    = "$env:APPDATA\Schlumberger\Petrel\2018\PluginManagerSettings.xml"

@@ -107,15 +107,15 @@ build-win\Release\grdecl_export.exe ach\ach.GRDECL body.obj --code 5 --pitch 0.2
 ## Standalone-харнесс (без Petrel)
 
 ```bat
-msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj /p:Configuration=Release /p:Platform=x64
-copy /Y build-win\Release\grdecl_core.dll petrel\GrdeclPlugin\bin\x64\Release\
-petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.exe
+msbuild apps\petrel_plugin\GrdeclPlugin\GrdeclPlugin.csproj /p:Configuration=Release /p:Platform=x64
+copy /Y build-win\Release\grdecl_core.dll apps\petrel_plugin\GrdeclPlugin\bin\x64\Release\
+apps\petrel_plugin\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.exe
 ```
 
 ## Сборка Ocean-плагина
 
 ```bat
-msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj ^
+msbuild apps\petrel_plugin\GrdeclPlugin\GrdeclPlugin.csproj ^
   /p:Configuration=Release /p:Platform=x64 /p:OceanBuild=true
 ```
 
@@ -123,7 +123,7 @@ msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj ^
   при другом пути: `/p:PetrelHome=D:\...\Petrel 2018`.
 - Ссылки на `Slb.Ocean.*` идут из `Public` с `Private=false` — в плагин их
   копировать нельзя.
-- Результат: `petrel\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.dll`.
+- Результат: `apps\petrel_plugin\GrdeclPlugin\bin\x64\Release\GrdeclPlugin.dll`.
   Рядом положить `grdecl_core.dll`.
 
 ## Упаковка `.pip`
@@ -133,7 +133,7 @@ msbuild petrel\GrdeclPlugin\GrdeclPlugin.csproj ^
 раскладываем файлы:
 
 ```bat
-cd petrel\GrdeclPlugin\bin\x64\Release
+cd apps\petrel_plugin\GrdeclPlugin\bin\x64\Release
 mkdir GrdeclPlugin
 copy /Y GrdeclPlugin.dll GrdeclPlugin\
 copy /Y grdecl_core.dll GrdeclPlugin\
@@ -169,14 +169,14 @@ copy /Y grdecl_core.dll GrdeclPlugin\
 > Важно: Petrel грузит плагины только из своего каталога `Extensions`.
 > При этом `PluginPackager.exe` **не собирает** `.pip`, если такая же сборка
 > уже лежит в `Extensions` и отличается от новой. Поэтому для пересборки
-> используй `petrel\package.cmd` — он сам удаляет старую установленную копию
+> используй `apps\petrel_plugin\package.cmd` — он сам удаляет старую установленную копию
 > перед упаковкой.
 
 Полный цикл пересборки:
 
 ```cmd
-C:\work\grdecl\petrel\package.cmd
-powershell -ExecutionPolicy Bypass -File C:\work\grdecl\petrel\install_plugin.ps1
+C:\work\grdecl\apps\petrel_plugin\package.cmd
+powershell -ExecutionPolicy Bypass -File C:\work\grdecl\apps\petrel_plugin\install_plugin.ps1
 ```
 
 `package.cmd` требует консоль администратора (удаляет папку в Program Files);
