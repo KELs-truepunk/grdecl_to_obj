@@ -2,7 +2,7 @@
 
 Ветка: `feature/grdecl-core-petrel-plugin`
 Папка нового ядра: `grdecl_core/`
-Дата: 2026-11-28
+Дата: 2026-11-28, обновлено 2026-11-30
 
 Старый `TODO.md` не удалять — он остаётся историческим списком.
 
@@ -35,7 +35,9 @@
   сборка/тест — позже на Windows.
 - Золотые STL (`ach_code5_main_body.stl`, `ach_code5.stl`, `jurasic_code5.stl`,
   `mel_code5.stl`) в репозитории отсутствуют — лежат в релизном ZIP в папке
-  `STL`. Нужны для строгой проверки печатного пайплайна.
+  `STL`. **Решение пользователя (2026-11-30): не нужны.** Строгую метрическую
+  проверку заменяем self-check: `ctest`, watertight, объём, детерминизм и
+  round-trip собственного STL.
 
 ## 1. Структура репозитория
 
@@ -88,7 +90,10 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - [x] бинарный STL;
   - [x] проверка watertight / winding / объёма;
   - [x] опция «только наибольшее связное тело»;
-  - [ ] round-trip проверка STL (внешними инструментами).
+  - [x] round-trip проверка STL: `read_binary_stl()` читает записанный файл
+        обратно; тест `print` сравнивает треугольники, координаты (с точностью
+        до float), watertight и объём. Внешние инструменты и золотые STL
+        не используются по решению пользователя.
 - [x] Прогресс и отмена: `grdecl_core/include/core/progress.hpp`,
       callback в `PrintOptions` и `Parser`, C API
       `GrdeclProgressCallback` (0 = отмена), Qt `QProgressDialog` + `QtConcurrent`
@@ -112,10 +117,9 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Параметры по умолчанию как в эталоне:
   `size-mm=140`, `vertical-scale=1`, `pitch-mm=0.25`,
   `layer-pitch-mm = pitch-mm`, код `5`.
-- [ ] Сравнить результат с золотыми STL по метрикам:
-  число треугольников, габариты, объём, watertight, число тел.
-- [ ] Если золотых STL нет — сгенерировать эталон через `petrel_to_stl.py`
-  или проверить watertight/объём/визуально.
+- [x] Сравнение с золотыми STL **снято по решению пользователя (2026-11-30)**.
+  Вместо этого: `ctest` 7/7, watertight + consistent winding, объём, тела,
+  детерминированная контрольная сумма меша и round-trip собственного STL.
 - [ ] Визуально проверить в настоящем GUI диалог прогресса и кнопку «Отмена»
   (under offscreen проверен только запуск).
 
@@ -182,8 +186,10 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - регистрация в `OnIntegrate` через `PetrelSystem.CommandManager`;
   - `PetrelConfig.xml` (embedded resource) добавляет кнопку `GRDECL` в
     `Platform.CommandGroups.InsertObjects` в `OnIntegratePresentation`.
-  - [ ] Проверить на VM, что группа InsertObjects в 2018.2 называется так же;
-        при другом имени поправить `PetrelConfig.xml`.
+  - [x] Проверено в Petrel 2018.2: кнопка на ribbon работает. Если в другой
+        сборке группа `InsertObjects` называется иначе — fallback
+        **View → Window → GRDECL**; при необходимости правится
+        `PetrelConfig.xml`.
 - [x] Dockable-панель (WinForms UserControl) с вкладками:
   - [x] «Данные»: deck, файл свойства, keyword (список из файла), код
         (список с активными/всего ячейками), «Построить»;
@@ -212,7 +218,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Проверить появление окна `GRDECL` внутри Petrel 2018.2 — окно открывается
       через **View → Window**, панель пристыковывается (лог
       `%TEMP%\GrdeclPlugin.log`).
-- [ ] Проверить в Petrel полный цикл: deck → свойство → «Построить» → STL/OBJ/PLY.
+- [x] Проверен в Petrel полный цикл: deck → свойство → «Построить» → STL/OBJ/PLY
+      (подтверждено пользователем 2026-11-30).
 - [x] Инструкция для VM: `petrel/README.md`.
 - [x] Fallback: standalone-харнесс `Program.cs` позволяет проверить панель без Petrel.
 
@@ -230,11 +237,13 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 
 - [x] `ach/ach.GRDECL` загружается, ZCORN-тесты проходят.
 - [x] Печатный режим даёт watertight STL в мм.
-- [ ] Метрики совпадают с золотым STL (или проходят согласованные проверки).
+- [x] Метрики проходят согласованные проверки: watertight, объём, тела,
+      детерминизм, round-trip STL. Сравнение с золотыми STL снято пользователем.
 - [x] Редактор не ломает watertight печатного меша (проверено в тесте).
-- [ ] Ocean-плагин собирается на Windows с Ocean SDK 2018.
+- [x] Ocean-плагин собирается на Windows с Ocean SDK 2018
+      (сборки `Public\Slb.Ocean.*`, отдельный SDK не нужен).
 - [x] Плагин загружается в Petrel и открывает панель.
-- [ ] Плагин внутри Petrel проходит цикл deck → свойство → STL/OBJ/PLY.
+- [x] Плагин внутри Petrel проходит цикл deck → свойство → STL/OBJ/PLY.
 - [x] Есть инструкция для повторной сборки на VM (`petrel/README.md`).
 
 ## 9. Риски
@@ -244,7 +253,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
       превью на GDI+ (`Bitmap` + Z-буфер), без OpenGL. Производительность на
       200k треугольников обеспечена кэшем проекции и растеризацией одним Bitmap.
 - [x] Ломаный Petrel может не загрузить самописный модуль. (Загружает.)
-- [ ] Золотые STL отсутствуют — строгая проверка откладывается.
+- [x] Золотые STL отсутствуют — строка снята пользователем 2026-11-30;
+      контроль через self-check (watertight, объём, round-trip, ctest).
 - [x] Парсер переписан на потоковый: deck и токены не собираются в память,
       RLE расширяется сразу в `vector<float>` (проверено на `jurasic` 246 МБ
       и `Mel` 1.6 ГБ).
@@ -264,9 +274,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   Git 2.56.
 - `cmake -DGRDECL_BUILD_GUI=OFF` собирает `grdecl_core.dll` и `grdecl_cli.exe`
   без правок исходников (POSIX-заголовков в ядре нет).
-- `dumpbin /exports` → 5 символов: `grdecl_build_print_mesh`,
-  `grdecl_find_property_file`, `grdecl_free_mesh`, `grdecl_last_error`,
-  `grdecl_write_stl`; имена совпадают с `NativeCore.cs`.
+- `dumpbin /exports` → **19 символов** (полный список в `petrel/README.md`);
+  имена совпадают с `NativeCore.cs`.
 - Standalone-харнесс собран (`msbuild ... /p:OutputPath=bin\x64\Release\`),
   открывается и строит `ach`: 211 664 треугольника.
 - Упаковщик: `PluginPackager.exe` (`/p` pack, `/g` meta, `/m` merge, `/h` help).
@@ -280,8 +289,9 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 - [x] Плагин пишет `%TEMP%\GrdeclPlugin.log`; `NativeCore` явно грузит
       `grdecl_core.dll` из каталога сборки через `LoadLibrary`.
 - [x] Целевой .NET: **v4.7.2** (v4.6.1 targeting pack на VM неполный → MSB3644).
-- [x] Добавлены `docs/PROJECT_MAP.md` (карта репозитория) и
-      `docs/UI_INVENTORY.md` (список контролов для дизайнера).
+- [x] Добавлены `docs/PROJECT_MAP.md` (карта репозитория),
+      `docs/UI_INVENTORY.md` (список контролов для дизайнера, актуализирован
+      2026-11-30 по `GrdeclPanel.cs`) и `docs/DESIGN_HANDOFF.md`.
 - [x] Плагин загружается в Petrel 2018.2, окно `GRDECL` открывается.
       Найденные причины прошлых неудач:
   - Petrel читает **пользовательский** `%APPDATA%\Schlumberger\Petrel\2018\
@@ -299,7 +309,9 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 ## 11. UI-стиль плагина (макет Canva)
 
 Заказчик пришлёт проект из Canva; по нему делаем оформление панели плагина
-(и standalone-харнесса заодно).
+(и standalone-харнесса заодно). **Статус 2026-11-30:** макет ещё не получен;
+передаваемые материалы подготовлены в `docs/DESIGN_HANDOFF.md`. Functional part
+закрыта — панель можно отдавать на дизайн.
 
 - [ ] Получить макет Canva (ссылка/экспорт) и зафиксировать палитру: hex-цвета,
       шрифты, радиусы, отступы, состояния кнопок.

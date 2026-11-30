@@ -1,6 +1,7 @@
 # Карта проекта: где что лежит
 
-Дата: 2026-11-29. Ветка: `feature/grdecl-core-petrel-plugin`.
+Дата: 2026-11-29, обновлено 2026-11-30.
+Ветка: `feature/grdecl-core-petrel-plugin`.
 
 Репозиторий уже разделён на независимые части. Ниже — что где и какой
 артефакт получается.
@@ -25,7 +26,9 @@ grdecl_to_obj/
 │  │  └─ c_api/                  # плоский C API для P/Invoke
 │  └─ src/                       # реализация, зеркально include/
 │
-├─ cli/                          # grdecl_cli.exe — консольная проверка ядра
+├─ cli/                          # grdecl_cli.exe, grdecl_bench.exe — проверка ядра
+│  ├─ grdecl_cli.cpp
+│  └─ grdecl_bench.cpp           # время по стадиям + контрольная сумма меша
 ├─ src/                          # Qt6 + VTK приложение (main_window)
 ├─ petrel/                       # Плагин Petrel 2018.2
 │  ├─ GrdeclPlugin/              # C#: панель, P/Invoke, Ocean-модуль
@@ -34,7 +37,8 @@ grdecl_to_obj/
 ├─ tests/                        # CTest: zcorn, parser, print, editor, c_api, ach
 ├─ docs/                         # эта документация
 │  ├─ PROJECT_MAP.md             # этот файл
-│  └─ UI_INVENTORY.md            # список контролов для дизайнера
+│  ├─ UI_INVENTORY.md            # список контролов для дизайнера
+│  └─ DESIGN_HANDOFF.md          # что передать дизайнеру и в каком порядке
 ├─ CMakeLists.txt                # сборка ядра, CLI, GUI, тестов
 ├─ TODO_PETREL.md                # актуальный план и статусы
 └─ PROGRESS_REPORT.md            # отчёт по итерации progress/cancel
@@ -45,8 +49,9 @@ grdecl_to_obj/
 | Артефакт | Что это | Как собрать |
 |---|---|---|
 | `libgrdecl_core.a` / `grdecl_core.lib` | статическая библиотека ядра | `cmake --build ... --target grdecl_core` |
-| `grdecl_core.dll` | C API для Petrel (5 экспортов) | `--target grdecl_core_shared` (только Windows) |
-| `grdecl_cli.exe` | консольная проверка | `--target grdecl_cli` |
+| `grdecl_core.dll` | C API для Petrel (19 экспортов) | `--target grdecl_core_shared` (только Windows) |
+| `grdecl_cli.exe` | консольная проверка ядра | `--target grdecl_cli` |
+| `grdecl_bench.exe` | замер стадий + контрольная сумма вершин | `--target grdecl_bench` |
 | `grdecl_viewer.exe` | Qt6+VTK приложение | `--target grdecl_viewer` (нужны Qt/VTK) |
 | `GrdeclPlugin.dll` | Ocean-модуль | `msbuild ... /p:OceanBuild=true` |
 | `GrdeclPlugin.pip` | пакет для Petrel | `PluginPackager.exe /p ...` |

@@ -24,7 +24,8 @@ VM: Windows x64, 8+ ГБ RAM, 60+ ГБ на диске, сеть для GitHub �
 ### Не ставь (не понадобится)
 - Qt6, VTK — только для desktop-viewer, на VM не собираем;
 - MinGW / MSYS2 — используем MSVC;
-- Python — нужен только позже для сравнения золотых STL.
+- Python — не нужен: сравнение с золотыми STL снято, контроль идёт через
+  `ctest` и round-trip собственного STL.
 
 ---
 
@@ -100,9 +101,21 @@ cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli
 dumpbin /exports build-win\Release\grdecl_core.dll
 ```
 
-Ожидаемые экспорты:
-`grdecl_find_property_file`, `grdecl_build_print_mesh`, `grdecl_free_mesh`,
-`grdecl_write_stl`, `grdecl_last_error`.
+Ожидаемые экспорты (19 символов, полный список — в `petrel/README.md`):
+
+- `grdecl_find_property_file`, `grdecl_build_print_mesh`, `grdecl_free_mesh`,
+  `grdecl_last_error`, `grdecl_write_stl`, `grdecl_write_obj`, `grdecl_write_ply`;
+- `grdecl_list_property_keywords`, `grdecl_list_property_codes`;
+- `grdecl_model_create`, `grdecl_model_destroy`, `grdecl_model_load_print`,
+  `grdecl_model_mesh`, `grdecl_model_edit`, `grdecl_model_undo`,
+  `grdecl_model_redo`, `grdecl_model_reset`, `grdecl_model_stats`,
+  `grdecl_model_export`.
+
+Для замера производительности можно дополнительно собрать цель `grdecl_bench`:
+
+```powershell
+cmake --build build-win --config Release --target grdecl_bench
+```
 
 > `ach/` в репозиторий не входит. Для первого smoke-теста можно взять любой
 > небольшой `.GRDECL` или синтетический deck из `tests/test_c_api.cpp`.

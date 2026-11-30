@@ -59,7 +59,7 @@
 
 ```bat
 cmake -S . -B build-win -A x64 -DGRDECL_BUILD_GUI=OFF
-cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli
+cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli grdecl_bench
 dumpbin /exports build-win\Release\grdecl_core.dll
 ```
 
