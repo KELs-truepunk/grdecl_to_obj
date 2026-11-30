@@ -4,8 +4,9 @@ CMakeFiles/
 _deps/
 artifacts/
 
-# Windows package built on the VM (drop into the repo root for the installer)
+# Release artifacts built locally / on the VM
 GrdeclPlugin.pip
+grdecl-linux-x64-*.tar.gz
 
 # CMake temporary files
 CMakeCache.txt
