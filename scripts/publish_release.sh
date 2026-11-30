@@ -39,20 +39,26 @@ git push -q origin "$TAG"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-code="$(curl -sS -o "$tmp/release.json" -w '%{http_code}' -u "$user:$token" \
+code="$(curl -sS -o "$tmp/releases.json" -w '%{http_code}' -u "$user:$token" \
     -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$REPO/releases/tags/$TAG")"
+    "https://api.github.com/repos/$REPO/releases?per_page=100")"
+if [[ "$code" != "200" ]]; then
+    echo "GitHub API returned HTTP $code" >&2
+    cat "$tmp/releases.json" >&2
+    exit 1
+fi
 
-if [[ "$code" == "404" ]]; then
+# Черновики не всегда отдаются через /releases/tags/{tag}, поэтому ищем в списке.
+existing="$(jq -c --arg tag "$TAG" '[.[] | select(.tag_name == $tag)][0] // empty' \
+    "$tmp/releases.json")"
+if [[ -z "$existing" ]]; then
     payload="$(jq -n --arg tag "$TAG" --arg name "$TITLE" \
         --rawfile body RELEASE_NOTES.md \
         '{tag_name: $tag, name: $name, body: $body, draft: true, prerelease: false}')"
     api -X POST -d "$payload" \
         "https://api.github.com/repos/$REPO/releases" > "$tmp/release.json"
-elif [[ "$code" != "200" ]]; then
-    echo "GitHub API returned HTTP $code" >&2
-    cat "$tmp/release.json" >&2
-    exit 1
+else
+    printf '%s\n' "$existing" > "$tmp/release.json"
 fi
 
 release_id="$(jq -r '.id' "$tmp/release.json")"
