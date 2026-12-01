@@ -371,3 +371,93 @@ Dockable-панель Petrel остаётся в нативном стиле х�
       текущей камере.
 - [ ] Учесть ориентацию `z = -depth` (Z вверх) и масштаб сцены.
 - [ ] Переключатель «показать/скрыть оси» в UI.
+
+## 13. Установщики: два независимых продукта (2026-12-01)
+
+Решение: плагин и Qt-приложение распространяются **отдельными** установщиками.
+Объединять нельзя: плагину нужны Petrel и права администратора, приложению —
+нет; обновляются они независимо.
+
+| | Плагин Petrel | Qt-приложение |
+|---|---|---|
+| Скрипт | `installer/GrdeclPlugin.iss` | `installer/GrdeclViewer.iss` |
+| Права | администратор | обычный пользователь |
+| Каталог | `<Petrel>\Extensions` | `%LOCALAPPDATA%\Programs\GRDECL Viewer` |
+| Зависимость | Petrel 2018.2 | нет |
+| Размер | единицы МБ | ~80–150 МБ (Qt + VTK) |
+
+### 13.1 Плагин — готов, ждёт артефакт
+
+- [x] `installer/GrdeclPlugin.iss`: мастер, выбор каталога Petrel, проверка
+      `Petrel.exe`, требование закрытого Petrel, регистрация, uninstall.
+- [x] `apps/petrel_plugin/uninstall_plugin.ps1`.
+- [ ] Получить от пользователя `GrdeclPlugin.pip` (собирается на VM через
+      `apps\petrel_plugin\package.cmd`).
+- [ ] Собрать `artifacts\GRDECL-Petrel2018-1.0.0-setup.exe` через `ISCC.exe`.
+- [ ] Проверить установку/удаление на чистой VM с Petrel 2018.2.
+- [ ] Загрузить `setup.exe` в draft Release `v1.0.0`.
+
+### 13.2 Qt-приложение — делать с нуля
+
+- [ ] Добавить `install()`-правила в `CMakeLists.txt` (сейчас их нет):
+      `grdecl_viewer` → `bin`, Qt/VTK-зависимости не через CMake, а через
+      `windeployqt`.
+- [ ] Новый пресет `viewer-windows` (`Visual Studio 17 2022`, x64,
+      `GRDECL_BUILD_GUI=ON`, `CMAKE_PREFIX_PATH` на Qt и VTK).
+- [ ] Скрипт деплоя `scripts/deploy_viewer_windows.cmd`:
+      `windeployqt --release --no-translations --compiler-runtime`,
+      копирование DLL VTK, `platforms\qwindows.dll`, `styles`, `imageformats`.
+- [ ] Собрать portable-архив `GRDECL-Viewer-1.0.0-win64-portable.zip`
+      (запускается без установки; нужен для машин без прав администратора).
+- [ ] `installer/GrdeclViewer.iss`: per-user установка в
+      `%LOCALAPPDATA%\Programs`, ярлык в «Пуск», uninstaller, опциональная
+      ассоциация `.GRDECL`, свой мастер и иконки.
+- [ ] Решить MSVC runtime: по умолчанию `windeployqt --compiler-runtime`
+      (кладёт `vcruntime140.dll`/`msvcp140.dll` рядом) — работает без admin;
+      `vc_redist.x64.exe` — только как запасной вариант.
+- [ ] Лицензии в поставке: текст LGPLv3 для Qt + ссылка на исходники Qt,
+      BSD-текст VTK, `LICENSE` проекта.
+- [ ] Подпись кода: сертификата нет → пока выпускаем без подписи, в README
+      предупредить про SmartScreen. Позже — отдельная задача.
+- [ ] Проверить установку/удаление на чистой Win10/Win11 без Qt и VTK.
+- [ ] Загрузить `setup.exe` и portable ZIP в draft Release `v1.0.0`.
+
+## 14. Порт Qt-приложения на Windows 10/11 (2026-12-01)
+
+Сейчас Qt-вариант **на Windows не собирался ни разу**: пресет `viewer` —
+`Unix Makefiles`, `docs/ENVIRONMENT.md` фиксирует Qt/VTK только для Linux,
+README описывает Windows-сборку только с `-DGRDECL_BUILD_GUI=OFF`.
+
+### 14.1 Сборка
+
+- [ ] Зафиксировать версии: **Qt 6.8 LTS** (x64 MSVC 2022) и **VTK 9.x**,
+      собранный из исходников с `-DVTK_MODULE_ENABLE_VTK_GUISupportQt=YES`.
+      Готовые бинарники VTK с vtk.org этот модуль не содержат.
+- [ ] Обновить `docs/ENVIRONMENT.md`: раздел «GUI (Windows)» с версиями
+      Qt/VTK/MSVC и командами сборки VTK.
+- [ ] Проверить `CMakeLists.txt` на MSVC: `/permissive-`, `/utf-8`,
+      предупреждения, `WIN32` для `grdecl_viewer` (без консольного окна).
+- [ ] Собрать `grdecl_viewer.exe` на VM и запустить на `ach/ach.GRDECL`.
+- [ ] Прогнать `ctest` в Windows-сборке (ядро + GUI-тесты, если есть).
+
+### 14.2 Совместимость и проверка
+
+- [ ] Матрица: Windows 10 22H2 и Windows 11 23H2/24H2, чистые VM без Qt/VTK.
+- [ ] Проверить OpenGL: VTK требует desktop OpenGL 3.2+. На RDP и VM без GPU
+      возможен софтверный рендер — замерить скорость на `ach` и записать
+      результат в `docs/ENVIRONMENT.md`.
+- [ ] HiDPI: масштаб 100/125/150/200%, проверить вьюпорт и панели.
+- [ ] Пути с кириллицей и пробелами: импорт, экспорт, property рядом с deck.
+- [ ] Проверить, что приложение не требует установленных Qt/VTK (только
+      файлы из своей папки).
+- [ ] Проверить `.GRDECL`-ассоциацию и открытие файла двойным кликом.
+
+### 14.3 Документация и релиз
+
+- [ ] README: раздел «Windows: Qt-приложение» — сборка, portable ZIP,
+      установщик, предупреждение SmartScreen.
+- [ ] `apps/qt_viewer/README.md`: требования Windows и известные ограничения.
+- [ ] Добавить `GRDECL-Viewer-1.0.0-win64-portable.zip` и
+      `GRDECL-Viewer-1.0.0-setup.exe` в Release `v1.0.0`.
+- [ ] Обновить `RELEASE_NOTES.md`: два установщика, поддерживаемые ОС,
+      размеры, известные ограничения.
