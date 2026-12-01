@@ -2,6 +2,8 @@
 #include <QMainWindow>
 #include <vtkSmartPointer.h>
 #include <vtkRenderer.h>
+#include <vtkAxesActor.h>
+#include <vtkOrientationMarkerWidget.h>
 #include <QVTKOpenGLNativeWidget.h>
 #include <QDoubleSpinBox>
 #include <QSpinBox>
@@ -43,6 +45,11 @@ public:
     MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
+protected:
+    // Ориентационный виджет создаётся после первого показа: ему нужен
+    // инициализированный интерактор окна рендера.
+    void showEvent(QShowEvent* event) override;
+
 private slots:
     // Действия, вызываемые кнопками интерфейса или изменением масштаба.
     void open_import_dialog();
@@ -76,6 +83,7 @@ private slots:
 
 private:
     void setup_ui();
+    void setup_orientation_marker();
     void show_welcome_box();
     void render_grid_state(const grdecl_editor::GridState& state,
                            size_t shown_cells);
@@ -142,6 +150,11 @@ private:
     // Виджеты и компоненты VTK, которые обновляются при перестроении сцены.
     QVTKOpenGLNativeWidget* vtkWidget;
     vtkSmartPointer<vtkRenderer> renderer;
+    // Триада осей в углу вьюпорта: показывает направление X/Y/Z.
+    vtkSmartPointer<vtkAxesActor> axesActor;
+    vtkSmartPointer<vtkOrientationMarkerWidget> axesWidget;
+    bool orientation_ready = false;
+    QCheckBox* showAxesCheck;
     QDoubleSpinBox* zScaleSpin;
     QLabel* statusLabel;
 };

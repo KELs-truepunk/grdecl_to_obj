@@ -46,12 +46,35 @@ cmake --build build-win --config Release --target grdecl_core_shared grdecl_cli 
 
 ### С Qt/VTK-просмотрщиком
 
+Linux/macOS:
+
 ```sh
 cmake -S . -B build-viewer -DGRDECL_BUILD_GUI=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-viewer -j
 ```
 
-Готовые пресеты: `cmake --preset core-linux`, `core-windows`, `viewer`.
+Windows 10/11 (MSVC x64). Нужны Qt 6.8 LTS и VTK, собранный с
+`-DVTK_MODULE_ENABLE_VTK_GUISupportQt=YES` (готовые бинарники VTK этот модуль
+не содержат):
+
+```bat
+set QT_DIR=C:\Qt\6.8.0\msvc2022_64
+set VTK_DIR=C:\work\vtk-install
+cmake --preset viewer-windows
+cmake --build --preset viewer-windows
+scripts\deploy_viewer_windows.cmd
+```
+
+`deploy_viewer_windows.cmd` собирает самодостаточную папку
+`artifacts\GRDECL-Viewer` и portable ZIP. Установщик:
+`ISCC.exe installer\GrdeclViewer.iss` → `artifacts\GRDECL-Viewer-1.0.0-setup.exe`.
+
+Установщик не подписан сертификатом, поэтому Windows SmartScreen может
+показать «Неизвестный издатель» — это ожидаемо, выбирайте «Подробнее» →
+«Выполнить в любом случае».
+
+Готовые пресеты: `cmake --preset core-linux`, `core-windows`, `viewer`,
+`viewer-windows`.
 
 ## Использование
 
@@ -107,3 +130,7 @@ VM — в `apps/petrel_plugin/VM_SETUP.md`. Qt-окно в Petrel не пере�
 Готовый `setup.exe` с мастером Inno Setup собирается из `installer/GrdeclPlugin.iss`:
 нужно положить `GrdeclPlugin.pip` в корень репозитория и запустить `ISCC.exe`.
 Подробности — `installer/README.md`.
+
+Qt-приложение ставится отдельным per-user установщиком
+`installer/GrdeclViewer.iss` (Petrel не нужен); он собирается после
+`scripts\deploy_viewer_windows.cmd`.

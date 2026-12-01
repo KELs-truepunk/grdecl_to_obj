@@ -15,7 +15,9 @@ if(GRDECL_BUILD_GUI)
         CommonDataModel
         RenderingCore
         RenderingOpenGL2
+        RenderingAnnotation
         InteractionStyle
+        InteractionWidgets
         GUISupportQt
     )
 endif()
@@ -71,6 +73,18 @@ if(GRDECL_BUILD_GUI)
     vtk_module_autoinit(
         TARGETS grdecl_viewer
         MODULES ${VTK_LIBRARIES}
+    )
+
+    # Установка в плоский каталог: рядом с exe лежат Qt/VTK DLL после
+    # windeployqt. Используется installer/GrdeclViewer.iss и portable ZIP.
+    install(TARGETS grdecl_viewer
+        RUNTIME DESTINATION .
+        BUNDLE DESTINATION .
+    )
+    install(FILES
+        ${CMAKE_SOURCE_DIR}/README.md
+        ${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
+        DESTINATION .
     )
 endif()
 

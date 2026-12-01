@@ -17,10 +17,23 @@
 |---|---|
 | Qt | 6.12.0 (`pkg-config Qt6Widgets`) |
 | VTK | 9.7 (`/usr/lib64/cmake/vtk-9.7/vtk-config.cmake`) |
-| Модули VTK | CommonCore, CommonDataModel, RenderingCore, RenderingOpenGL2, InteractionStyle, GUISupportQt |
+| Модули VTK | CommonCore, CommonDataModel, RenderingCore, RenderingOpenGL2, RenderingAnnotation, InteractionStyle, InteractionWidgets, GUISupportQt |
 
 GUI собирается только при `-DGRDECL_BUILD_GUI=ON`; headless-сборка и DLL для
 Petrel Qt/VTK не требуют.
+
+## GUI (Qt6 + VTK, Windows 10/11)
+
+| Компонент | Версия |
+|---|---|
+| Qt | 6.8 LTS, x64 MSVC 2022 (`QT_DIR`) |
+| VTK | 9.x, собран из исходников с `VTK_MODULE_ENABLE_VTK_GUISupportQt=YES` (`VTK_DIR`) |
+| Компилятор | MSVC 19.44 (VS 2022 Build Tools 17.14) |
+| Пресет | `cmake --preset viewer-windows` |
+| Деплой | `scripts\deploy_viewer_windows.cmd` (`windeployqt --compiler-runtime`) |
+
+Готовые бинарники VTK с vtk.org не содержат `GUISupportQt`, поэтому VTK
+собирается локально. Требуется desktop OpenGL 3.2+.
 
 ## Petrel 2018 (Windows VM)
 

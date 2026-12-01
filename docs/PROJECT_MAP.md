@@ -59,6 +59,8 @@ grdecl_to_obj/
 | `grdecl_viewer.exe` | Qt6+VTK приложение | `--target grdecl_viewer` (Qt/VTK) |
 | `GrdeclPlugin.dll` | Ocean-модуль | `msbuild apps\petrel_plugin\... /p:OceanBuild=true` |
 | `GrdeclPlugin.pip` | пакет для Petrel | `apps\petrel_plugin\package.cmd` |
+| `GRDECL-Viewer` | самодостаточная папка Qt-приложения | `scripts\deploy_viewer_windows.cmd` |
+| `GRDECL-Viewer-*-setup.exe` | установщик Qt-приложения | `ISCC.exe installer\GrdeclViewer.iss` |
 
 Части независимы: CLI и плагин не требуют Qt/VTK; Qt-приложение не требует
 Petrel; ядро не требует ни того, ни другого.

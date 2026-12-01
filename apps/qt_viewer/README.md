@@ -15,6 +15,26 @@ cmake --build ../../build-viewer -j
 
 Или пресет: `cmake --preset viewer && cmake --build --preset viewer`.
 
+### Windows 10/11 (MSVC x64)
+
+Нужны Qt 6.8 LTS (x64 MSVC 2022) и VTK, собранный из исходников с
+`-DVTK_MODULE_ENABLE_VTK_GUISupportQt=YES`. Затем:
+
+```bat
+set QT_DIR=C:\Qt\6.8.0\msvc2022_64
+set VTK_DIR=C:\work\vtk-install
+cmake --preset viewer-windows
+cmake --build --preset viewer-windows
+scripts\deploy_viewer_windows.cmd
+```
+
+`deploy_viewer_windows.cmd` собирает `artifacts\GRDECL-Viewer` (exe + Qt + VTK +
+MSVC runtime) и portable ZIP. Установщик — `installer\GrdeclViewer.iss`
+(per-user, без прав администратора).
+
+Требования: desktop OpenGL 3.2+. На RDP и в VM без GPU возможен медленный
+софтверный рендер.
+
 ## Возможности
 
 - Импорт только `.GRDECL`, автоопределение свойства рядом с deck.
@@ -23,5 +43,6 @@ cmake --build ../../build-viewer -j
 - Редактор: transform, clip, удаление связных частей, undo/redo/reset.
 - Экспорт: STL/OBJ/PLY/VTK/VTU (сетка) и STL/OBJ/PLY (печать).
 - Диалог прогресса с отменой.
+- Триада осей XYZ в углу вьюпорта (включается/выключается в панели).
 
 Инвентарь контролов для дизайнера — `../../docs/UI_INVENTORY.md`.

@@ -365,12 +365,13 @@ Dockable-панель Petrel остаётся в нативном стиле х�
 
 ### 12.3 Оси XYZ со стрелками
 
-- [ ] Qt: `vtkAxesActor` + `vtkOrientationMarkerWidget` в углу вьюпорта,
-      подписи X/Y/Z, синхронизация с камерой.
+- [x] Qt: `vtkAxesActor` + `vtkOrientationMarkerWidget` в левом нижнем углу
+      вьюпорта (viewport 0.18), подписи X/Y/Z, синхронизация с камерой.
+      Создаётся в `showEvent`, когда интерактор уже готов.
+- [x] Переключатель «Показывать оси XYZ» в панели (по умолчанию включён).
 - [ ] Плагин Petrel: триада осей со стрелками в углу GDI+ превью, поворот по
       текущей камере.
-- [ ] Учесть ориентацию `z = -depth` (Z вверх) и масштаб сцены.
-- [ ] Переключатель «показать/скрыть оси» в UI.
+- [ ] Учесть ориентацию `z = -depth` (Z вверх) и масштаб сцены в плагине.
 
 ## 13. Установщики: два независимых продукта (2026-12-01)
 
@@ -399,27 +400,26 @@ Dockable-панель Petrel остаётся в нативном стиле х�
 
 ### 13.2 Qt-приложение — делать с нуля
 
-- [ ] Добавить `install()`-правила в `CMakeLists.txt` (сейчас их нет):
-      `grdecl_viewer` → `bin`, Qt/VTK-зависимости не через CMake, а через
-      `windeployqt`.
-- [ ] Новый пресет `viewer-windows` (`Visual Studio 17 2022`, x64,
-      `GRDECL_BUILD_GUI=ON`, `CMAKE_PREFIX_PATH` на Qt и VTK).
-- [ ] Скрипт деплоя `scripts/deploy_viewer_windows.cmd`:
-      `windeployqt --release --no-translations --compiler-runtime`,
-      копирование DLL VTK, `platforms\qwindows.dll`, `styles`, `imageformats`.
-- [ ] Собрать portable-архив `GRDECL-Viewer-1.0.0-win64-portable.zip`
-      (запускается без установки; нужен для машин без прав администратора).
-- [ ] `installer/GrdeclViewer.iss`: per-user установка в
-      `%LOCALAPPDATA%\Programs`, ярлык в «Пуск», uninstaller, опциональная
-      ассоциация `.GRDECL`, свой мастер и иконки.
-- [ ] Решить MSVC runtime: по умолчанию `windeployqt --compiler-runtime`
-      (кладёт `vcruntime140.dll`/`msvcp140.dll` рядом) — работает без admin;
-      `vc_redist.x64.exe` — только как запасной вариант.
-- [ ] Лицензии в поставке: текст LGPLv3 для Qt + ссылка на исходники Qt,
-      BSD-текст VTK, `LICENSE` проекта.
-- [ ] Подпись кода: сертификата нет → пока выпускаем без подписи, в README
-      предупредить про SmartScreen. Позже — отдельная задача.
+- [x] Добавить `install()`-правила в `CMakeLists.txt`: `grdecl_viewer` в
+      корень префикса + `README.md` и `THIRD_PARTY_NOTICES.md`.
+- [x] Новый пресет `viewer-windows` (`Visual Studio 17 2022`, x64,
+      `GRDECL_BUILD_GUI=ON`, `CMAKE_PREFIX_PATH` из `QT_DIR`/`VTK_DIR`).
+- [x] Скрипт `scripts/deploy_viewer_windows.cmd`:
+      `cmake --install` → копирование `vtk*.dll` → `windeployqt --release
+      --no-translations --compiler-runtime` → portable ZIP. Проверяет наличие
+      `platforms\qwindows.dll` и `Qt6Widgets.dll`.
+- [x] `installer/GrdeclViewer.iss`: per-user установка в
+      `%LOCALAPPDATA%\Programs`, ярлык в «Пуск», опциональный ярлык на рабочем
+      столе, uninstaller, мастер и иконки.
+- [x] MSVC runtime: `windeployqt --compiler-runtime` (без прав администратора).
+- [x] Лицензии: `THIRD_PARTY_NOTICES.md` (Qt LGPLv3, VTK BSD, MSVC runtime).
+      Полный текст LGPLv3 приложить отдельным файлом в `licenses\` перед
+      публичным релизом.
+- [x] Подпись кода: сертификата нет → выпускаем без подписи, предупреждение
+      про SmartScreen — в README.
 - [ ] Проверить установку/удаление на чистой Win10/Win11 без Qt и VTK.
+- [ ] Научить приложение принимать путь к `.GRDECL` аргументом командной
+      строки (нужно для ассоциации файлов).
 - [ ] Загрузить `setup.exe` и portable ZIP в draft Release `v1.0.0`.
 
 ## 14. Порт Qt-приложения на Windows 10/11 (2026-12-01)

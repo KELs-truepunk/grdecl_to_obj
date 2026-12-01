@@ -110,6 +110,8 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
 - `[importMode]` — `Режим импорта:` → «Обычная сетка» / «Модель для печати».
 - `[openDeck]` — `Открыть .GRDECL`; `[loadParams]` — `Загрузить параметры (FLUIDS)`.
 - `[zScale]` — `Z-Scale:`; `[filter]` — `Фильтр (только газ/нефть):`.
+- `[showAxes]` — чекбокс `Показывать оси XYZ` (по умолчанию включён);
+  в сцене — триада X/Y/Z в левом нижнем углу.
 - Группа «Модель для печати»: `[printKeyword]`, `[printCode]` (с числом активных
   ячеек), `[printSize]`, `[printPitch]`, `[printLayerPitch]`, `[printVertical]`,
   `[printLargest]`, `[buildPrint]`.

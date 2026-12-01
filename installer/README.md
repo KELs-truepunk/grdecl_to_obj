@@ -1,3 +1,12 @@
+# Установщики GRDECL
+
+Два независимых установщика Inno Setup 6:
+
+| Скрипт | Продукт | Права | Результат |
+|---|---|---|---|
+| `GrdeclPlugin.iss` | плагин Petrel 2018.2 | администратор | `artifacts\GRDECL-Petrel2018-1.0.0-setup.exe` |
+| `GrdeclViewer.iss` | Qt6/VTK-приложение | пользователь | `artifacts\GRDECL-Viewer-1.0.0-setup.exe` |
+
 # Установщик плагина GRDECL для Petrel 2018.2
 
 Inno Setup 6 собирает `setup.exe` с мастером, выбором каталога Petrel,
@@ -51,3 +60,39 @@ apps\petrel_plugin\package.cmd
 `Resources\wizard.bmp` (164×314) и `Resources\wizard-small.bmp` (55×55) —
 простые изображения, сгенерированные с градиентом и wireframe-кубом. Их можно
 заменить на фирменные, сохранив размеры и формат BMP.
+
+# Установщик Qt-приложения (GRDECL Viewer)
+
+Ставится **без прав администратора** в
+`%LOCALAPPDATA%\Programs\GRDECL Viewer`, Petrel не требуется.
+
+## Подготовка файлов
+
+```bat
+set QT_DIR=C:\Qt\6.8.0\msvc2022_64
+set VTK_DIR=C:\work\vtk-install
+cmake --preset viewer-windows
+cmake --build --preset viewer-windows
+scripts\deploy_viewer_windows.cmd
+```
+
+Скрипт создаёт `artifacts\GRDECL-Viewer\` (exe + Qt + VTK + MSVC runtime) и
+`artifacts\GRDECL-Viewer-1.0.0-win64-portable.zip`.
+
+## Сборка установщика
+
+```bat
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\GrdeclViewer.iss
+```
+
+Результат: `artifacts\GRDECL-Viewer-1.0.0-setup.exe`.
+
+## Что делает установщик
+
+- копирует `artifacts\GRDECL-Viewer\*` в пользовательский каталог;
+- создаёт ярлык в меню «Пуск» и (опционально) на рабочем столе;
+- предлагает запустить приложение после установки;
+- удаляется штатным uninstaller'ом Inno Setup.
+
+Ассоциация `.GRDECL` пока не создаётся: приложение не принимает путь к файлу
+аргументом командной строки (см. `TODO_PETREL.md`).

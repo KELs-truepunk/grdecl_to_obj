@@ -14,6 +14,7 @@
 - Ocean-плагин Petrel 2018.2: dockable-панель «GRDECL», 4 вкладки, 3D-превью,
   прогресс и отмена, экспорт STL/OBJ/PLY.
 - Установщик Inno Setup с мастером, проверкой Petrel и корректным удалением.
+- Отдельный per-user установщик Qt-приложения для Windows 10/11 и portable ZIP.
 
 ## Установка плагина
 
@@ -25,6 +26,14 @@
 Альтернатива: распаковать `GrdeclPlugin.pip` в
 `<Petrel>\Extensions\GrdeclPlugin` и выполнить
 `apps\petrel_plugin\install_plugin.ps1`.
+
+## Установка Qt-приложения (Windows 10/11)
+
+1. Скачать `GRDECL-Viewer-1.0.0-setup.exe` и запустить (права администратора
+   не нужны).
+2. Либо распаковать `GRDECL-Viewer-1.0.0-win64-portable.zip` и запустить
+   `grdecl_viewer.exe`.
+3. Приложение не требует Petrel и установленных Qt/VTK.
 
 ## Быстрая проверка
 

@@ -228,6 +228,17 @@ void MainWindow::setup_ui() {
     connect(filterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::refresh_3d_view);
     sidebarLayout->addWidget(filterCombo);
 
+    // Триада осей помогает не потеряться в ориентации модели.
+    showAxesCheck = new QCheckBox("Показывать оси XYZ", sidebar);
+    showAxesCheck->setChecked(true);
+    connect(showAxesCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (orientation_ready && axesWidget) {
+            axesWidget->SetEnabled(checked ? 1 : 0);
+            vtkWidget->renderWindow()->Render();
+        }
+    });
+    sidebarLayout->addWidget(showAxesCheck);
+
     // Редактор доступен и для обычной сетки, и для печатного тела.
     QGroupBox* editorBox = new QGroupBox("Редактор модели", sidebar);
     QVBoxLayout* editLayout = new QVBoxLayout(editorBox);
@@ -340,6 +351,38 @@ void MainWindow::setup_ui() {
 
     mainLayout->addWidget(vtkWidget, 1);
     setCentralWidget(centralWidget);
+}
+
+void MainWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    if (!orientation_ready) setup_orientation_marker();
+}
+
+void MainWindow::setup_orientation_marker() {
+    if (!vtkWidget || !vtkWidget->renderWindow()) return;
+    vtkRenderWindow* window = vtkWidget->renderWindow();
+    // Интерактор создаётся QVTKOpenGLNativeWidget вместе с окном рендера.
+    if (!window->GetInteractor()) return;
+
+    axesActor = vtkSmartPointer<vtkAxesActor>::New();
+    axesActor->SetTotalLength(1.0, 1.0, 1.0);
+    axesActor->SetShaftTypeToCylinder();
+    axesActor->SetCylinderRadius(0.03);
+    axesActor->SetConeRadius(0.15);
+    axesActor->SetConeResolution(16);
+    // Подписи X/Y/Z включены по умолчанию; размер подобран под угол вьюпорта.
+    axesActor->SetNormalizedShaftLength(0.85, 0.85, 0.85);
+    axesActor->SetNormalizedTipLength(0.15, 0.15, 0.15);
+
+    axesWidget = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
+    axesWidget->SetOrientationMarker(axesActor);
+    axesWidget->SetInteractor(window->GetInteractor());
+    axesWidget->SetViewport(0.0, 0.0, 0.18, 0.18);
+    axesWidget->SetEnabled(1);
+    axesWidget->InteractiveOff();
+
+    orientation_ready = true;
+    axesWidget->SetEnabled(showAxesCheck->isChecked() ? 1 : 0);
 }
 
 void MainWindow::show_welcome_box() {

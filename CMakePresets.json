@@ -29,6 +29,18 @@
         "GRDECL_BUILD_GUI": "ON",
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "viewer-windows",
+      "displayName": "Qt6/VTK viewer (MSVC x64)",
+      "description": "Set QT_DIR and VTK_DIR to the Qt 6.8 and VTK install prefixes.",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/build/viewer-windows",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "cacheVariables": {
+        "GRDECL_BUILD_GUI": "ON",
+        "CMAKE_PREFIX_PATH": "$env{QT_DIR};$env{VTK_DIR}"
+      }
     }
   ],
   "buildPresets": [
@@ -38,7 +50,12 @@
       "configurePreset": "core-windows",
       "configuration": "Release"
     },
-    { "name": "viewer", "configurePreset": "viewer" }
+    { "name": "viewer", "configurePreset": "viewer" },
+    {
+      "name": "viewer-windows",
+      "configurePreset": "viewer-windows",
+      "configuration": "Release"
+    }
   ],
   "testPresets": [
     {
