@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <iostream>
 #include <map>
+#include <numeric>
 #include <queue>
 #include <set>
 #include <tuple>
@@ -587,6 +588,99 @@ bool MeshEditor::remove_small_components(size_t min_size) {
     }
     if (kept.triangles.empty()) return false;
     print_ = std::move(kept);
+    return true;
+}
+
+bool MeshEditor::smooth(int iterations, double strength) {
+    // Сглаживаем только печатный меш: corner-point сетка должна оставаться
+    // геометрически точной.
+    if (kind_ != Kind::Print || iterations <= 0) return false;
+    strength = std::clamp(strength, 0.0, 1.0);
+    if (strength <= 0.0) return false;
+    const size_t triangle_count = print_.triangles.size() / 9;
+    if (triangle_count < 4) return false;
+
+    const size_t corner_count = triangle_count * 3;
+    auto& coords = print_.triangles;
+
+    // 1. Свариваем совпадающие вершины: marching tetrahedra выдаёт их
+    //    отдельными копиями на каждом треугольнике.
+    std::vector<VertexKey> keys(corner_count);
+    for (size_t c = 0; c < corner_count; ++c) {
+        const size_t i = c * 3;
+        keys[c] = key_of({coords[i], coords[i + 1], coords[i + 2]});
+    }
+
+    std::vector<size_t> order(corner_count);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        if (keys[a] != keys[b]) return keys[a] < keys[b];
+        return a < b;
+    });
+
+    std::vector<size_t> vertex_of_corner(corner_count, 0);
+    std::vector<Point3> vertices;
+    vertices.reserve(corner_count / 2 + 1);
+    for (size_t k = 0; k < order.size(); ++k) {
+        const bool fresh = (k == 0) || (keys[order[k]] != keys[order[k - 1]]);
+        if (fresh) {
+            const size_t i = order[k] * 3;
+            vertices.push_back({coords[i], coords[i + 1], coords[i + 2]});
+        }
+        vertex_of_corner[order[k]] = vertices.size() - 1;
+    }
+
+    // 2. Список соседей по рёбрам. В watertight-меше каждое ребро общее
+    //    ровно для двух треугольников.
+    std::vector<std::vector<uint32_t>> neighbors(vertices.size());
+    auto add_edge = [&](size_t a, size_t b) {
+        neighbors[a].push_back(static_cast<uint32_t>(b));
+        neighbors[b].push_back(static_cast<uint32_t>(a));
+    };
+    for (size_t t = 0; t < triangle_count; ++t) {
+        const size_t v0 = vertex_of_corner[t * 3 + 0];
+        const size_t v1 = vertex_of_corner[t * 3 + 1];
+        const size_t v2 = vertex_of_corner[t * 3 + 2];
+        add_edge(v0, v1);
+        add_edge(v1, v2);
+        add_edge(v2, v0);
+    }
+    for (auto& list : neighbors) {
+        std::sort(list.begin(), list.end());
+        list.erase(std::unique(list.begin(), list.end()), list.end());
+    }
+
+    // 3. Taubin: проход с положительным весом сглаживает, с отрицательным
+    //    компенсирует усадку. Топология не меняется, поэтому watertight
+    //    сохраняется по построению.
+    auto laplacian_pass = [&](double factor) {
+        std::vector<Point3> next(vertices);
+        for (size_t v = 0; v < vertices.size(); ++v) {
+            const auto& list = neighbors[v];
+            if (list.empty()) continue;
+            Point3 sum{0.0, 0.0, 0.0};
+            for (uint32_t n : list) sum = sum + vertices[n];
+            const Point3 average = sum * (1.0 / static_cast<double>(list.size()));
+            next[v] = vertices[v] + (average - vertices[v]) * factor;
+        }
+        vertices.swap(next);
+    };
+
+    const double lambda = 0.5 * strength;
+    const double mu = -0.53 * strength;
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        laplacian_pass(lambda);
+        laplacian_pass(mu);
+    }
+
+    // 4. Возвращаем координаты в triangle soup.
+    push_undo();
+    for (size_t c = 0; c < corner_count; ++c) {
+        const Point3& p = vertices[vertex_of_corner[c]];
+        coords[c * 3 + 0] = p.x;
+        coords[c * 3 + 1] = p.y;
+        coords[c * 3 + 2] = p.z;
+    }
     return true;
 }
 

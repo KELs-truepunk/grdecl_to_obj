@@ -120,7 +120,8 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
   `[printLargest]`, `[buildPrint]` + подсказка про шаг Z.
 - Вкладка «Редактор»: `[undo]`, `[redo]`, `[reset]`, `[shiftZ]` +
   `[applyShift]`, `[rotateZ]`, `[placeTable]`, `[centerXY]`, `[clipZ]` +
-  `[clip]`, `[keepLargest]`, `[minPart]` + `[removeSmall]`, `[editorStatus]`.
+  `[clip]`, `[keepLargest]`, `[minPart]` + `[removeSmall]`,
+  `[smoothIter]` + `[smoothStrength]` + `[smooth]`, `[editorStatus]`.
 - Вкладка «Экспорт»: `[exportObj]`, `[exportStl]`, `[exportPly]`,
   `[exportVtk]`, `[exportVtu]`, `[exportPrintStl]` + подсказка о текущем
   состоянии после правок.

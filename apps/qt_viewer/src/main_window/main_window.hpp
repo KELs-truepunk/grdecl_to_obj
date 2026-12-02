@@ -81,6 +81,7 @@ private slots:
     void editor_clip();
     void editor_keep_largest();
     void editor_remove_small();
+    void editor_smooth();
 
 private:
     void setup_ui();
@@ -146,6 +147,8 @@ private:
     QDoubleSpinBox* editShiftSpin;
     QDoubleSpinBox* editClipSpin;
     QSpinBox* editMinPartSpin;
+    QSpinBox* editSmoothIterSpin;
+    QDoubleSpinBox* editSmoothStrengthSpin;
     QLabel* editStatusLabel;
 
     // Виджеты и компоненты VTK, которые обновляются при перестроении сцены.

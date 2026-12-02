@@ -49,6 +49,10 @@ public:
     bool keep_largest_component();
     bool remove_small_components(size_t min_size);
 
+    // Taubin-сглаживание печатного меша: вершины двигаются к среднему соседей,
+    // топология и watertight не меняются. strength — 0..1.
+    bool smooth(int iterations, double strength);
+
     bool undo();
     bool redo();
     void reset();

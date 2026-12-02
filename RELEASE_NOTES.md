@@ -8,7 +8,8 @@
   валидация размеров против `SPECGRID`, corner-point геометрия.
 - Печатный пайплайн: выбор ячеек по коду свойства, сэмплинг, marching
   tetrahedra, единое watertight-тело в миллиметрах, проверка объёма и рёбер.
-- Редактор: transform, clip, удаление связных тел, undo/redo/reset.
+- Редактор: transform, clip, удаление связных тел, Taubin-сглаживание
+  печатной поверхности, undo/redo/reset.
 - Экспорт STL/OBJ/PLY (печать), OBJ/PLY/VTK/VTU (обычная сетка).
 - Консольные утилиты `grdecl_cli`, `grdecl_bench`, `grdecl_export`.
 - Ocean-плагин Petrel 2018.2: dockable-панель «GRDECL», 4 вкладки, 3D-превью,

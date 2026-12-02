@@ -1,4 +1,5 @@
 #include <cmath>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -159,11 +160,46 @@ void test_print_editor() {
           "print: clipped surface winding (" + validation.error + ")");
 }
 
+void test_print_smoothing() {
+    auto boxes = make_two_boxes();
+    grdecl_editor::MeshEditor editor;
+    editor.set_print(boxes);
+
+    const std::vector<double> before = editor.print().triangles;
+    const grdecl_print::TriangleMesh before_mesh{before};
+    const auto before_validation = grdecl_print::validate_mesh(before_mesh);
+    check(before_validation.watertight, "smooth: source is watertight");
+
+    check(editor.smooth(3, 0.5), "smooth: applied");
+    const std::vector<double>& after = editor.print().triangles;
+    check(after.size() == before.size(), "smooth: triangle count preserved");
+
+    double max_shift = 0.0;
+    for (size_t i = 0; i < before.size(); ++i) {
+        max_shift = std::max(max_shift, std::abs(before[i] - after[i]));
+    }
+    check(max_shift > 1e-6, "smooth: vertices moved");
+
+    const grdecl_print::TriangleMesh after_mesh{after};
+    const auto after_validation = grdecl_print::validate_mesh(after_mesh);
+    check(after_validation.watertight,
+          "smooth: still watertight (" + after_validation.error + ")");
+    check(after_validation.consistent_winding,
+          "smooth: winding preserved (" + after_validation.error + ")");
+    check(std::abs(after_validation.volume - before_validation.volume) <
+              0.1 * std::abs(before_validation.volume),
+          "smooth: volume changed less than 10%");
+
+    check(editor.undo(), "smooth: undo");
+    check(editor.print().triangles == before, "smooth: undo restored coordinates");
+}
+
 } // namespace
 
 int main() {
     test_grid_editor();
     test_print_editor();
+    test_print_smoothing();
 
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";

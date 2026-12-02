@@ -322,6 +322,31 @@ void MainWindow::setup_ui() {
     connect(btnRemoveSmall, &QPushButton::clicked, this, &MainWindow::editor_remove_small);
     editLayout->addWidget(btnRemoveSmall);
 
+    // Сглаживание доступно только для печатного меша.
+    editLayout->addWidget(new QLabel("Сглаживание: итерации / сила", editorPage));
+    QWidget* smoothRow = new QWidget(editorPage);
+    QHBoxLayout* smoothRowLayout = new QHBoxLayout(smoothRow);
+    editSmoothIterSpin = new QSpinBox(smoothRow);
+    editSmoothIterSpin->setRange(1, 20);
+    editSmoothIterSpin->setValue(2);
+    editSmoothIterSpin->setSuffix(" итер.");
+    editSmoothStrengthSpin = new QDoubleSpinBox(smoothRow);
+    editSmoothStrengthSpin->setRange(0.05, 1.0);
+    editSmoothStrengthSpin->setSingleStep(0.05);
+    editSmoothStrengthSpin->setDecimals(2);
+    editSmoothStrengthSpin->setValue(0.5);
+    smoothRowLayout->addWidget(editSmoothIterSpin);
+    smoothRowLayout->addWidget(editSmoothStrengthSpin);
+    editLayout->addWidget(smoothRow);
+    QPushButton* btnSmooth = new QPushButton("Сгладить поверхность", editorPage);
+    connect(btnSmooth, &QPushButton::clicked, this, &MainWindow::editor_smooth);
+    editLayout->addWidget(btnSmooth);
+    QLabel* smoothHint = new QLabel(
+        "Работает для печатной модели: топология и watertight сохраняются.",
+        editorPage);
+    smoothHint->setWordWrap(true);
+    editLayout->addWidget(smoothHint);
+
     editStatusLabel = new QLabel("Редактор: модель не загружена", editorPage);
     editStatusLabel->setWordWrap(true);
     editLayout->addWidget(editStatusLabel);
@@ -1269,6 +1294,23 @@ void MainWindow::editor_keep_largest() {
 
 void MainWindow::editor_remove_small() {
     if (!editor.remove_small_components(static_cast<size_t>(editMinPartSpin->value()))) {
+        warn_no_model(this);
+        return;
+    }
+    render_editor_state();
+    refresh_status_after_edit();
+}
+
+void MainWindow::editor_smooth() {
+    if (editor.kind() != grdecl_editor::MeshEditor::Kind::Print) {
+        QMessageBox::information(
+            this, "Сглаживание",
+            "Сглаживание доступно для печатной модели. "
+            "Переключите режим импорта на «Модель для печати» и постройте её.");
+        return;
+    }
+    if (!editor.smooth(editSmoothIterSpin->value(),
+                       editSmoothStrengthSpin->value())) {
         warn_no_model(this);
         return;
     }
