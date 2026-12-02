@@ -11,6 +11,7 @@
 #include <QComboBox>
 #include <QCheckBox>
 #include <QGroupBox>
+#include <QTabWidget>
 #include <QPushButton>
 #include <QFutureWatcher>
 #include <QProgressDialog>
@@ -115,7 +116,7 @@ private:
     std::string pending_keyword = "FLUIDS";
 
     QComboBox* importModeCombo;
-    QGroupBox* printOptionsBox;
+    QTabWidget* sidebarTabs;
     QPushButton* btnLoadParams;
     QPushButton* btnBuildPrint;
     QComboBox* printKeywordCombo;

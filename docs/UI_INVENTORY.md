@@ -104,22 +104,26 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
 
 ## Экран 2. Qt-просмотрщик (приоритет 2, в Petrel не переносится)
 
-Отдельное приложение `grdecl_viewer` (Qt6 + VTK). Слева — панель управления,
-справа — 3D-сцена. Для дизайнера это «полная версия» для сравнения.
+Отдельное приложение `grdecl_viewer` (Qt6 + VTK). Слева — панель с четырьмя
+вкладками, справа — 3D-сцена. Для дизайнера это «полная версия» для сравнения.
 
-- `[importMode]` — `Режим импорта:` → «Обычная сетка» / «Модель для печати».
-- `[openDeck]` — `Открыть .GRDECL`; `[loadParams]` — `Загрузить параметры (FLUIDS)`.
-- `[zScale]` — `Z-Scale:`; `[filter]` — `Фильтр (только газ/нефть):`.
-- `[showAxes]` — чекбокс `Показывать оси XYZ` (по умолчанию включён);
-  в сцене — триада X/Y/Z в левом нижнем углу.
-- Группа «Модель для печати»: `[printKeyword]`, `[printCode]` (с числом активных
-  ячеек), `[printSize]`, `[printPitch]`, `[printLayerPitch]`, `[printVertical]`,
-  `[printLargest]`, `[buildPrint]`.
-- Группа «Редактор модели»: `[undo]`, `[redo]`, `[reset]`, `[shiftZ]` +
+Состав вкладок совпадает с панелью плагина: **Данные / Печать / Редактор /
+Экспорт**. Статус модели — под вкладками, виден всегда.
+
+- Вкладка «Данные»: `[importMode]` — `Режим импорта:` → «Обычная сетка» /
+  «Модель для печати»; `[openDeck]` — `Открыть .GRDECL`; `[loadParams]` —
+  `Загрузить параметры (FLUIDS)`; `[zScale]` — `Z-Scale:`; `[filter]` —
+  `Фильтр (только газ/нефть):`; `[showAxes]` — чекбокс `Показывать оси XYZ`
+  (по умолчанию включён), в сцене — триада X/Y/Z в левом нижнем углу.
+- Вкладка «Печать»: `[printKeyword]`, `[printCode]` (с числом активных ячеек),
+  `[printSize]`, `[printPitch]`, `[printLayerPitch]`, `[printVertical]`,
+  `[printLargest]`, `[buildPrint]` + подсказка про шаг Z.
+- Вкладка «Редактор»: `[undo]`, `[redo]`, `[reset]`, `[shiftZ]` +
   `[applyShift]`, `[rotateZ]`, `[placeTable]`, `[centerXY]`, `[clipZ]` +
   `[clip]`, `[keepLargest]`, `[minPart]` + `[removeSmall]`, `[editorStatus]`.
-- Экспорт: `[exportObj]`, `[exportStl]`, `[exportPly]`, `[exportVtk]`,
-  `[exportVtu]`, `[exportPrintStl]`.
+- Вкладка «Экспорт»: `[exportObj]`, `[exportStl]`, `[exportPly]`,
+  `[exportVtk]`, `[exportVtu]`, `[exportPrintStl]` + подсказка о текущем
+  состоянии после правок.
 - Прочее: `[status]` (с переносом), `[scene]` (VTK, градиентный фон),
   `[progressDialog]` (модальный, заголовок стадии, прогресс, `Отмена`).
 

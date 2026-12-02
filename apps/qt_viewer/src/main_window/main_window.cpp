@@ -124,57 +124,99 @@ void MainWindow::report_progress(const QString& stage, double fraction) {
 }
 
 void MainWindow::setup_ui() {
-    // Слева находятся команды и параметры отображения, справа — окно с 3D-моделью.
+    // Слева — вкладки с командами и параметрами, справа — окно с 3D-моделью.
     QWidget* centralWidget = new QWidget(this);
     QHBoxLayout* mainLayout = new QHBoxLayout(centralWidget);
 
     QWidget* sidebar = new QWidget(centralWidget);
-    sidebar->setFixedWidth(280);
+    sidebar->setFixedWidth(320);
     QVBoxLayout* sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(0, 0, 0, 0);
+
+    sidebarTabs = new QTabWidget(sidebar);
+    sidebarTabs->setDocumentMode(true);
+    sidebarLayout->addWidget(sidebarTabs, 1);
+
+    // --- Вкладка «Данные» -------------------------------------------------
+    QWidget* dataPage = new QWidget(sidebarTabs);
+    QVBoxLayout* dataLayout = new QVBoxLayout(dataPage);
 
     // Одна кнопка импорта: режим выбирается рядом, чтобы не дублировать открытие файла.
-    sidebarLayout->addWidget(new QLabel("Режим импорта:", sidebar));
-    importModeCombo = new QComboBox(sidebar);
+    dataLayout->addWidget(new QLabel("Режим импорта:", dataPage));
+    importModeCombo = new QComboBox(dataPage);
     importModeCombo->addItem("Обычная сетка");
     importModeCombo->addItem("Модель для печати");
     connect(importModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::apply_import_mode);
-    sidebarLayout->addWidget(importModeCombo);
+    dataLayout->addWidget(importModeCombo);
 
-    QPushButton* btnLoad = new QPushButton("Открыть .GRDECL", sidebar);
+    QPushButton* btnLoad = new QPushButton("Открыть .GRDECL", dataPage);
     connect(btnLoad, &QPushButton::clicked, this, &MainWindow::open_import_dialog);
-    sidebarLayout->addWidget(btnLoad);
+    dataLayout->addWidget(btnLoad);
 
-    btnLoadParams = new QPushButton("Загрузить параметры (FLUIDS)", sidebar);
+    btnLoadParams = new QPushButton("Загрузить параметры (FLUIDS)", dataPage);
     connect(btnLoadParams, &QPushButton::clicked, this, &MainWindow::open_parameters_dialog);
-    sidebarLayout->addWidget(btnLoadParams);
+    dataLayout->addWidget(btnLoadParams);
 
-    printOptionsBox = new QGroupBox("Модель для печати", sidebar);
-    QVBoxLayout* printLayout = new QVBoxLayout(printOptionsBox);
+    zScaleLabel = new QLabel("Z-Scale:", dataPage);
+    dataLayout->addWidget(zScaleLabel);
+    zScaleSpin = new QDoubleSpinBox(dataPage);
+    zScaleSpin->setRange(1.0, 50.0);
+    zScaleSpin->setSingleStep(1.0);
+    zScaleSpin->setValue(1.0);
+    connect(zScaleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, &MainWindow::refresh_3d_view);
+    dataLayout->addWidget(zScaleSpin);
 
-    printLayout->addWidget(new QLabel("Свойство", printOptionsBox));
-    printKeywordCombo = new QComboBox(printOptionsBox);
+    filterLabel = new QLabel("Фильтр (только газ/нефть):", dataPage);
+    dataLayout->addWidget(filterLabel);
+    filterCombo = new QComboBox(dataPage);
+    filterCombo->addItem("Показать всё (вода + газ)");
+    filterCombo->addItem("Только коллектор (FLUIDS=5)");
+    connect(filterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::refresh_3d_view);
+    dataLayout->addWidget(filterCombo);
+
+    // Триада осей помогает не потеряться в ориентации модели.
+    showAxesCheck = new QCheckBox("Показывать оси XYZ", dataPage);
+    showAxesCheck->setChecked(true);
+    connect(showAxesCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (orientation_ready && axesWidget) {
+            axesWidget->SetEnabled(checked ? 1 : 0);
+            vtkWidget->renderWindow()->Render();
+        }
+    });
+    dataLayout->addWidget(showAxesCheck);
+    dataLayout->addStretch();
+    sidebarTabs->addTab(dataPage, "Данные");
+
+    // --- Вкладка «Печать» -------------------------------------------------
+    QWidget* printPage = new QWidget(sidebarTabs);
+    QVBoxLayout* printLayout = new QVBoxLayout(printPage);
+
+    printLayout->addWidget(new QLabel("Свойство", printPage));
+    printKeywordCombo = new QComboBox(printPage);
     connect(printKeywordCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::refresh_print_codes);
     printLayout->addWidget(printKeywordCombo);
 
-    printLayout->addWidget(new QLabel("Код (активных ячеек)", printOptionsBox));
-    printCodeCombo = new QComboBox(printOptionsBox);
+    printLayout->addWidget(new QLabel("Код (активных ячеек)", printPage));
+    printCodeCombo = new QComboBox(printPage);
     printLayout->addWidget(printCodeCombo);
 
-    btnBuildPrint = new QPushButton("Построить печатную модель", printOptionsBox);
+    btnBuildPrint = new QPushButton("Построить печатную модель", printPage);
     connect(btnBuildPrint, &QPushButton::clicked, this, &MainWindow::build_print_model);
     printLayout->addWidget(btnBuildPrint);
 
-    printLayout->addWidget(new QLabel("Размер, мм", printOptionsBox));
-    printSizeSpin = new QDoubleSpinBox(printOptionsBox);
+    printLayout->addWidget(new QLabel("Размер, мм", printPage));
+    printSizeSpin = new QDoubleSpinBox(printPage);
     printSizeSpin->setRange(10.0, 500.0);
     printSizeSpin->setValue(140.0);
     printSizeSpin->setSuffix(" мм");
     printLayout->addWidget(printSizeSpin);
 
-    printLayout->addWidget(new QLabel("Шаг по XY, мм", printOptionsBox));
-    printPitchSpin = new QDoubleSpinBox(printOptionsBox);
+    printLayout->addWidget(new QLabel("Шаг по XY, мм", printPage));
+    printPitchSpin = new QDoubleSpinBox(printPage);
     printPitchSpin->setRange(0.1, 10.0);
     printPitchSpin->setSingleStep(0.05);
     printPitchSpin->setDecimals(2);
@@ -188,8 +230,8 @@ void MainWindow::setup_ui() {
             });
     printLayout->addWidget(printPitchSpin);
 
-    printLayout->addWidget(new QLabel("Шаг по Z, мм", printOptionsBox));
-    printLayerPitchSpin = new QDoubleSpinBox(printOptionsBox);
+    printLayout->addWidget(new QLabel("Шаг по Z, мм", printPage));
+    printLayerPitchSpin = new QDoubleSpinBox(printPage);
     printLayerPitchSpin->setRange(0.1, 10.0);
     printLayerPitchSpin->setSingleStep(0.05);
     printLayerPitchSpin->setDecimals(2);
@@ -198,52 +240,31 @@ void MainWindow::setup_ui() {
             this, [this](double) { layer_pitch_user_set = true; });
     printLayout->addWidget(printLayerPitchSpin);
 
-    printLayout->addWidget(new QLabel("Вертикальный масштаб", printOptionsBox));
-    printVerticalSpin = new QDoubleSpinBox(printOptionsBox);
+    printLayout->addWidget(new QLabel("Вертикальный масштаб", printPage));
+    printVerticalSpin = new QDoubleSpinBox(printPage);
     printVerticalSpin->setRange(0.01, 20.0);
     printVerticalSpin->setSingleStep(0.1);
     printVerticalSpin->setValue(1.0);
     printLayout->addWidget(printVerticalSpin);
 
-    printLargestOnly = new QCheckBox("Только самое большое тело", printOptionsBox);
+    printLargestOnly = new QCheckBox("Только самое большое тело", printPage);
     printLargestOnly->setChecked(true);
     printLayout->addWidget(printLargestOnly);
 
-    sidebarLayout->addWidget(printOptionsBox);
+    QLabel* printHint = new QLabel(
+        "Шаг Z = 0 означает «как шаг XY». Печать строится из выбранного кода свойства.",
+        printPage);
+    printHint->setWordWrap(true);
+    printLayout->addWidget(printHint);
+    printLayout->addStretch();
+    sidebarTabs->addTab(printPage, "Печать");
 
-    zScaleLabel = new QLabel("Z-Scale:", sidebar);
-    sidebarLayout->addWidget(zScaleLabel);
-    zScaleSpin = new QDoubleSpinBox(sidebar);
-    zScaleSpin->setRange(1.0, 50.0);
-    zScaleSpin->setSingleStep(1.0);
-    zScaleSpin->setValue(1.0);
-    connect(zScaleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::refresh_3d_view);
-    sidebarLayout->addWidget(zScaleSpin);
-    
-    filterLabel = new QLabel("Фильтр (только газ/нефть):", sidebar);
-    sidebarLayout->addWidget(filterLabel);
-    filterCombo = new QComboBox(sidebar);
-    filterCombo->addItem("Показать всё (вода + газ)");
-    filterCombo->addItem("Только коллектор (FLUIDS=5)");
-    connect(filterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::refresh_3d_view);
-    sidebarLayout->addWidget(filterCombo);
-
-    // Триада осей помогает не потеряться в ориентации модели.
-    showAxesCheck = new QCheckBox("Показывать оси XYZ", sidebar);
-    showAxesCheck->setChecked(true);
-    connect(showAxesCheck, &QCheckBox::toggled, this, [this](bool checked) {
-        if (orientation_ready && axesWidget) {
-            axesWidget->SetEnabled(checked ? 1 : 0);
-            vtkWidget->renderWindow()->Render();
-        }
-    });
-    sidebarLayout->addWidget(showAxesCheck);
-
+    // --- Вкладка «Редактор» ----------------------------------------------
     // Редактор доступен и для обычной сетки, и для печатного тела.
-    QGroupBox* editorBox = new QGroupBox("Редактор модели", sidebar);
-    QVBoxLayout* editLayout = new QVBoxLayout(editorBox);
+    QWidget* editorPage = new QWidget(sidebarTabs);
+    QVBoxLayout* editLayout = new QVBoxLayout(editorPage);
 
-    QWidget* undoRow = new QWidget(editorBox);
+    QWidget* undoRow = new QWidget(editorPage);
     QHBoxLayout* undoRowLayout = new QHBoxLayout(undoRow);
     QPushButton* btnUndo = new QPushButton("Undo", undoRow);
     QPushButton* btnRedo = new QPushButton("Redo", undoRow);
@@ -256,20 +277,20 @@ void MainWindow::setup_ui() {
     undoRowLayout->addWidget(btnReset);
     editLayout->addWidget(undoRow);
 
-    editLayout->addWidget(new QLabel("Сдвиг по Z (ед. модели / мм):", editorBox));
-    editShiftSpin = new QDoubleSpinBox(editorBox);
+    editLayout->addWidget(new QLabel("Сдвиг по Z (ед. модели / мм):", editorPage));
+    editShiftSpin = new QDoubleSpinBox(editorPage);
     editShiftSpin->setRange(-1e6, 1e6);
     editShiftSpin->setDecimals(2);
     editLayout->addWidget(editShiftSpin);
-    QPushButton* btnShift = new QPushButton("Применить сдвиг", editorBox);
+    QPushButton* btnShift = new QPushButton("Применить сдвиг", editorPage);
     connect(btnShift, &QPushButton::clicked, this, &MainWindow::editor_translate);
     editLayout->addWidget(btnShift);
 
-    QPushButton* btnRotate = new QPushButton("Повернуть 90° вокруг Z", editorBox);
+    QPushButton* btnRotate = new QPushButton("Повернуть 90° вокруг Z", editorPage);
     connect(btnRotate, &QPushButton::clicked, this, &MainWindow::editor_rotate);
     editLayout->addWidget(btnRotate);
 
-    QWidget* placeRow = new QWidget(editorBox);
+    QWidget* placeRow = new QWidget(editorPage);
     QHBoxLayout* placeRowLayout = new QHBoxLayout(placeRow);
     QPushButton* btnTable = new QPushButton("На стол", placeRow);
     QPushButton* btnCenter = new QPushButton("Центр XY", placeRow);
@@ -279,73 +300,87 @@ void MainWindow::setup_ui() {
     placeRowLayout->addWidget(btnCenter);
     editLayout->addWidget(placeRow);
 
-    editLayout->addWidget(new QLabel("Отсечь полупространство Z <=:", editorBox));
-    editClipSpin = new QDoubleSpinBox(editorBox);
+    editLayout->addWidget(new QLabel("Отсечь полупространство Z <=:", editorPage));
+    editClipSpin = new QDoubleSpinBox(editorPage);
     editClipSpin->setRange(-1e6, 1e6);
     editClipSpin->setDecimals(2);
     editLayout->addWidget(editClipSpin);
-    QPushButton* btnClip = new QPushButton("Отсечь", editorBox);
+    QPushButton* btnClip = new QPushButton("Отсечь", editorPage);
     connect(btnClip, &QPushButton::clicked, this, &MainWindow::editor_clip);
     editLayout->addWidget(btnClip);
 
-    QPushButton* btnLargest = new QPushButton("Оставить largest тело", editorBox);
+    QPushButton* btnLargest = new QPushButton("Оставить largest тело", editorPage);
     connect(btnLargest, &QPushButton::clicked, this, &MainWindow::editor_keep_largest);
     editLayout->addWidget(btnLargest);
 
-    editLayout->addWidget(new QLabel("Удалить тела меньше (ячеек/треуг.):", editorBox));
-    editMinPartSpin = new QSpinBox(editorBox);
+    editLayout->addWidget(new QLabel("Удалить тела меньше (ячеек/треуг.):", editorPage));
+    editMinPartSpin = new QSpinBox(editorPage);
     editMinPartSpin->setRange(1, 100000000);
     editMinPartSpin->setValue(100);
     editLayout->addWidget(editMinPartSpin);
-    QPushButton* btnRemoveSmall = new QPushButton("Удалить мелкие", editorBox);
+    QPushButton* btnRemoveSmall = new QPushButton("Удалить мелкие", editorPage);
     connect(btnRemoveSmall, &QPushButton::clicked, this, &MainWindow::editor_remove_small);
     editLayout->addWidget(btnRemoveSmall);
 
-    editStatusLabel = new QLabel("Редактор: модель не загружена", editorBox);
+    editStatusLabel = new QLabel("Редактор: модель не загружена", editorPage);
     editStatusLabel->setWordWrap(true);
     editLayout->addWidget(editStatusLabel);
-    sidebarLayout->addWidget(editorBox);
+    editLayout->addStretch();
+    sidebarTabs->addTab(editorPage, "Редактор");
 
-    QPushButton* btnExport = new QPushButton("Экспорт в .OBJ", sidebar);
+    // --- Вкладка «Экспорт» -----------------------------------------------
+    QWidget* exportPage = new QWidget(sidebarTabs);
+    QVBoxLayout* exportLayout = new QVBoxLayout(exportPage);
+
+    QPushButton* btnExport = new QPushButton("Экспорт в .OBJ", exportPage);
     connect(btnExport, &QPushButton::clicked, this, &MainWindow::export_obj);
-    sidebarLayout->addWidget(btnExport);
+    exportLayout->addWidget(btnExport);
 
-    btnExportStl = new QPushButton("Экспорт в .STL", sidebar);
+    btnExportStl = new QPushButton("Экспорт в .STL", exportPage);
     connect(btnExportStl, &QPushButton::clicked, this, &MainWindow::export_stl);
-    sidebarLayout->addWidget(btnExportStl);
+    exportLayout->addWidget(btnExportStl);
 
-    QPushButton* btnExportPly = new QPushButton("Экспорт в .PLY", sidebar);
+    QPushButton* btnExportPly = new QPushButton("Экспорт в .PLY", exportPage);
     connect(btnExportPly, &QPushButton::clicked, this, &MainWindow::export_ply);
-    sidebarLayout->addWidget(btnExportPly);
+    exportLayout->addWidget(btnExportPly);
 
-    btnExportVtk = new QPushButton("Экспорт в .VTK", sidebar);
+    btnExportVtk = new QPushButton("Экспорт в .VTK", exportPage);
     connect(btnExportVtk, &QPushButton::clicked, this, &MainWindow::export_vtk);
-    sidebarLayout->addWidget(btnExportVtk);
+    exportLayout->addWidget(btnExportVtk);
 
-    btnExportVtu = new QPushButton("Экспорт в .VTU", sidebar);
+    btnExportVtu = new QPushButton("Экспорт в .VTU", exportPage);
     connect(btnExportVtu, &QPushButton::clicked, this, &MainWindow::export_vtu);
-    sidebarLayout->addWidget(btnExportVtu);
+    exportLayout->addWidget(btnExportVtu);
 
-    btnExportPrintStl = new QPushButton("Сохранить STL (печать)", sidebar);
+    btnExportPrintStl = new QPushButton("Сохранить STL (печать)", exportPage);
     connect(btnExportPrintStl, &QPushButton::clicked, this, &MainWindow::export_print_stl);
-    sidebarLayout->addWidget(btnExportPrintStl);
+    exportLayout->addWidget(btnExportPrintStl);
 
+    QLabel* exportHint = new QLabel(
+        "Экспортируется текущее состояние после правок: сдвиг, поворот, "
+        "отсечение и удаление тел.",
+        exportPage);
+    exportHint->setWordWrap(true);
+    exportLayout->addWidget(exportHint);
+    exportLayout->addStretch();
+    sidebarTabs->addTab(exportPage, "Экспорт");
+
+    // Статус модели виден на любой вкладке.
     statusLabel = new QLabel("Модель не загружена", sidebar);
     statusLabel->setWordWrap(true);
     sidebarLayout->addWidget(statusLabel);
 
-    sidebarLayout->addStretch();
     apply_import_mode();
     mainLayout->addWidget(sidebar);
 
     vtkWidget = new QVTKOpenGLNativeWidget(centralWidget);
     vtkWidget->setRenderWindow(vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New());
-    
+
     renderer = vtkSmartPointer<vtkRenderer>::New();
     vtkWidget->renderWindow()->AddRenderer(renderer);
-    
+
     // Мягкий градиентный фон помогает лучше различать объёмную сетку.
-    renderer->SetBackground(0.1, 0.2, 0.4); 
+    renderer->SetBackground(0.1, 0.2, 0.4);
     renderer->SetBackground2(0.8, 0.9, 1.0);
     renderer->GradientBackgroundOn();
 
@@ -451,7 +486,8 @@ void MainWindow::open_file_dialog() {
 
 void MainWindow::apply_import_mode() {
     const bool printing = importModeCombo->currentIndex() == 1;
-    printOptionsBox->setVisible(printing);
+    // Режим печати открывает свою вкладку, обычная сетка — вкладку данных.
+    if (sidebarTabs) sidebarTabs->setCurrentIndex(printing ? 1 : 0);
     btnLoadParams->setVisible(!printing);
     zScaleLabel->setVisible(!printing);
     zScaleSpin->setVisible(!printing);
