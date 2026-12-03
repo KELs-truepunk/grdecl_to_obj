@@ -65,7 +65,7 @@ QString stage_label(const char* stage) {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("GRDECL Viewer");
-    resize(1200, 800);
+    resize(1600, 900);
     setup_ui();
     show_welcome_box();
 }
