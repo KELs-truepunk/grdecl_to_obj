@@ -9,6 +9,7 @@ option(GRDECL_BUILD_GUI "Build Qt6/VTK viewer" ON)
 
 if(GRDECL_BUILD_GUI)
     set(CMAKE_AUTOMOC ON) # Автоматическая обработка сигналов/слотов Qt
+    set(CMAKE_AUTORCC ON) # resources.qrc: шрифт Nunito Sans и стиль QSS
     find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
     find_package(VTK REQUIRED COMPONENTS
         CommonCore
@@ -56,6 +57,7 @@ if(GRDECL_BUILD_GUI)
     add_executable(grdecl_viewer
         apps/qt_viewer/main.cpp
         apps/qt_viewer/src/main_window/main_window.cpp
+        apps/qt_viewer/resources/resources.qrc
     )
 
     target_include_directories(grdecl_viewer PRIVATE
@@ -85,6 +87,10 @@ if(GRDECL_BUILD_GUI)
         ${CMAKE_SOURCE_DIR}/README.md
         ${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
         DESTINATION .
+    )
+    install(FILES
+        ${CMAKE_SOURCE_DIR}/apps/qt_viewer/resources/licenses/NunitoSans-OFL.txt
+        DESTINATION licenses
     )
 endif()
 

@@ -19,6 +19,15 @@
 - Текст: https://vtk.org/license/
 - Копия текста прикладывается установщиком в каталог `licenses\`.
 
+## Nunito Sans
+
+- Лицензия: **SIL Open Font License 1.1**.
+- Шрифт вшит в ресурсы `grdecl_viewer` (`:/fonts/NunitoSans-*.ttf`),
+  поэтому отдельная установка шрифта не требуется.
+- Текст лицензии: `apps/qt_viewer/resources/licenses/NunitoSans-OFL.txt`;
+  установщик кладёт копию в каталог `licenses\`.
+- Исходники: https://github.com/googlefonts/nunito-sans
+
 ## MSVC runtime
 
 При поставке через `windeployqt --compiler-runtime` рядом кладутся

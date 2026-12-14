@@ -1,0 +1,320 @@
+/* Оформление grdecl_viewer по макету Canva 1600x900.
+   Все цвета и радиусы собраны здесь, чтобы правки дизайна не трогали C++. */
+
+QMainWindow {
+    background: #F2F3F5;
+}
+
+QWidget#central {
+    background: #F2F3F5;
+}
+
+QWidget {
+    font-family: "Nunito Sans";
+    font-size: 14px;
+    color: #17212B;
+}
+
+/* ------------------------------------------------------------------ */
+/* Главное меню                                                        */
+/* ------------------------------------------------------------------ */
+
+QWidget#navPanel {
+    background: #0D5FB5;
+    border-radius: 28px;
+}
+
+QPushButton#navButton {
+    padding: 0;
+    background: #D9DDE2;
+    border: 2px solid #18252F;
+    border-radius: 24px;
+    color: #0B1117;
+    font-size: 24px;
+    font-weight: 700;
+}
+
+QPushButton#navButton:hover {
+    background: #E7EAEE;
+}
+
+QPushButton#navButton:pressed {
+    background: #C6CBD2;
+}
+
+QPushButton#navButton:checked {
+    background: #F1F4F7;
+    border: 3px solid #083E73;
+}
+
+QPushButton#exitButton {
+    padding: 0;
+    background: #D9DDE2;
+    border: 2px solid #18252F;
+    border-radius: 24px;
+    color: #0B1117;
+    font-size: 22px;
+    font-weight: 800;
+}
+
+QPushButton#exitButton:hover {
+    background: #E7EAEE;
+}
+
+QPushButton#exitButton:pressed {
+    background: #C6CBD2;
+}
+
+/* ------------------------------------------------------------------ */
+/* Правая область: главный экран и рабочая зона                        */
+/* ------------------------------------------------------------------ */
+
+QWidget#homePage {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 #D2D3D5, stop:1 #F6F6F6);
+    border-radius: 28px;
+}
+
+QLabel#homeTitle {
+    background: transparent;
+    color: #C2D2E2;
+    font-size: 72px;
+    font-weight: 800;
+}
+
+QLabel#homeHint {
+    background: transparent;
+    color: #68737F;
+    font-size: 18px;
+    font-weight: 500;
+}
+
+QWidget#workspace {
+    background: transparent;
+}
+
+/* ------------------------------------------------------------------ */
+/* Панель параметров                                                   */
+/* ------------------------------------------------------------------ */
+
+QFrame#controlPanel {
+    background: #FFFFFF;
+    border: 1px solid #E1E5EA;
+    border-radius: 24px;
+}
+
+QTabWidget#controlTabs::pane {
+    border: none;
+    background: transparent;
+}
+
+QTabWidget#controlTabs QTabBar::tab {
+    width: 0;
+    height: 0;
+    padding: 0;
+    margin: 0;
+}
+
+QWidget#tabPage {
+    background: transparent;
+}
+
+QScrollArea#pageScroll,
+QScrollArea#pageScroll > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+QLabel {
+    background: transparent;
+    color: #1B242E;
+    font-size: 14px;
+}
+
+QLabel#statusLabel,
+QLabel#editStatusLabel {
+    background: #F2F5F8;
+    border: 1px solid #E1E7ED;
+    border-radius: 12px;
+    padding: 10px 12px;
+    color: #3E4A57;
+    font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Поля ввода                                                          */
+/* ------------------------------------------------------------------ */
+
+QComboBox,
+QDoubleSpinBox,
+QSpinBox,
+QLineEdit {
+    min-height: 32px;
+    padding: 3px 10px;
+    background: #F7F8FA;
+    border: 1px solid #D3D9E0;
+    border-radius: 10px;
+    color: #17212B;
+    font-size: 14px;
+    selection-background-color: #0D5FB5;
+    selection-color: #FFFFFF;
+}
+
+QComboBox:hover,
+QDoubleSpinBox:hover,
+QSpinBox:hover,
+QLineEdit:hover {
+    border-color: #9FB4C9;
+}
+
+QComboBox:focus,
+QDoubleSpinBox:focus,
+QSpinBox:focus,
+QLineEdit:focus {
+    border: 2px solid #0D5FB5;
+}
+
+QComboBox:disabled,
+QDoubleSpinBox:disabled,
+QSpinBox:disabled,
+QLineEdit:disabled {
+    background: #F1F3F5;
+    border-color: #E1E5EA;
+    color: #9FA8B2;
+}
+
+QComboBox QAbstractItemView {
+    background: #FFFFFF;
+    border: 1px solid #D3D9E0;
+    border-radius: 10px;
+    padding: 4px;
+    selection-background-color: #DCE9F6;
+    selection-color: #17212B;
+}
+
+/* ------------------------------------------------------------------ */
+/* Кнопки и флажки                                                     */
+/* ------------------------------------------------------------------ */
+
+QPushButton {
+    padding: 7px 12px;
+    background: #E9EDF1;
+    border: 1px solid #C9D0D7;
+    border-radius: 10px;
+    color: #17212B;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QPushButton:hover {
+    background: #F1F4F7;
+    border-color: #AEB8C2;
+}
+
+QPushButton:pressed {
+    background: #DDE3E9;
+}
+
+QPushButton:disabled {
+    background: #F3F4F6;
+    border-color: #E1E4E8;
+    color: #9FA8B2;
+}
+
+QCheckBox {
+    spacing: 8px;
+    min-height: 24px;
+    background: transparent;
+    color: #1B242E;
+    font-size: 14px;
+}
+
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #AEB8C2;
+    border-radius: 5px;
+    background: #FFFFFF;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #0D5FB5;
+}
+
+QCheckBox::indicator:checked {
+    background: #0D5FB5;
+    border-color: #0D5FB5;
+    image: url(:/icons/check.svg);
+}
+
+QCheckBox:disabled {
+    color: #9FA8B2;
+}
+
+/* ------------------------------------------------------------------ */
+/* Прокрутка и служебные окна                                          */
+/* ------------------------------------------------------------------ */
+
+QScrollBar:vertical {
+    width: 10px;
+    margin: 2px;
+    background: transparent;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 28px;
+    background: #C6CDD5;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #AEB8C2;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    height: 0;
+    background: transparent;
+}
+
+QScrollBar:horizontal {
+    height: 10px;
+    margin: 2px;
+    background: transparent;
+}
+
+QScrollBar::handle:horizontal {
+    min-width: 28px;
+    background: #C6CDD5;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: #AEB8C2;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    width: 0;
+    background: transparent;
+}
+
+QToolTip {
+    padding: 6px 8px;
+    background: #1B242E;
+    border: none;
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+
+QProgressDialog {
+    background: #FFFFFF;
+}
+
+QMessageBox {
+    background: #FFFFFF;
+}

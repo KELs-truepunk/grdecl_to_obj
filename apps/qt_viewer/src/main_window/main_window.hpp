@@ -1,6 +1,8 @@
 #pragma once
 #include <QMainWindow>
 #include <QString>
+#include <QButtonGroup>
+#include <QStackedWidget>
 #include <vtkSmartPointer.h>
 #include <vtkRenderer.h>
 #include <vtkAxesActor.h>
@@ -93,6 +95,8 @@ private:
     void setup_ui();
     void setup_orientation_marker();
     void show_welcome_box();
+    void show_option(int index);
+    void show_home();
     void load_grid_deck(const QString& file_path);
     void prepare_print_deck(const QString& deck_path);
     void render_grid_state(const grdecl_editor::GridState& state,
@@ -126,6 +130,10 @@ private:
 
     QComboBox* importModeCombo;
     QTabWidget* sidebarTabs;
+    QStackedWidget* contentStack = nullptr;
+    QWidget* homePage = nullptr;
+    QWidget* workspace = nullptr;
+    QButtonGroup* navGroup = nullptr;
     QPushButton* btnLoadParams;
     QPushButton* btnBuildPrint;
     QComboBox* printKeywordCombo;

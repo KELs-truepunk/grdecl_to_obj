@@ -1,6 +1,11 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QFile>
+#include <QFont>
+#include <QFontDatabase>
+#include <QStyle>
+#include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
 #include <QVTKOpenGLNativeWidget.h>
@@ -12,6 +17,29 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName("GRDECL Viewer");
     QCoreApplication::setApplicationVersion("1.0.0");
+
+    // Нейтральная база: QSS одинаково выглядит на Windows и Linux.
+    if (QStyle* fusion = QStyleFactory::create("Fusion")) {
+        app.setStyle(fusion);
+    }
+
+    // Nunito Sans вшит в ресурсы: приложение не зависит от шрифтов системы.
+    // Четыре статических начертания нужны, чтобы QSS выбирал вес без
+    // синтезирования и без вариативных осей.
+    for (const char* path : {":/fonts/NunitoSans-Regular.ttf",
+                             ":/fonts/NunitoSans-SemiBold.ttf",
+                             ":/fonts/NunitoSans-Bold.ttf",
+                             ":/fonts/NunitoSans-ExtraBold.ttf"}) {
+        QFontDatabase::addApplicationFont(path);
+    }
+    QFont app_font("Nunito Sans");
+    app_font.setPointSize(10);
+    app.setFont(app_font);
+
+    QFile style(":/style.qss");
+    if (style.open(QIODevice::ReadOnly)) {
+        app.setStyleSheet(QString::fromUtf8(style.readAll()));
+    }
 
     QCommandLineParser parser;
     parser.setApplicationDescription(

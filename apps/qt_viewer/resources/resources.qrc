@@ -1,0 +1,12 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>style.qss</file>
+        <file>icons/check.svg</file>
+        <file>fonts/NunitoSans-Regular.ttf</file>
+        <file>fonts/NunitoSans-SemiBold.ttf</file>
+        <file>fonts/NunitoSans-Bold.ttf</file>
+        <file>fonts/NunitoSans-ExtraBold.ttf</file>
+        <file>licenses/NunitoSans-OFL.txt</file>
+    </qresource>
+</RCC>

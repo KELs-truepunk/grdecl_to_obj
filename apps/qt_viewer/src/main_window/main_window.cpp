@@ -5,10 +5,14 @@
 #include <QApplication>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QGroupBox>
+#include <QScrollArea>
 #include <QSignalBlocker>
+#include <QShortcut>
+#include <QTabBar>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <atomic>
@@ -67,6 +71,7 @@ QString stage_label(const char* stage) {
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("GRDECL Viewer");
     resize(1600, 900);
+    setMinimumSize(1200, 720);
     setup_ui();
     show_welcome_box();
 }
@@ -125,21 +130,88 @@ void MainWindow::report_progress(const QString& stage, double fraction) {
 }
 
 void MainWindow::setup_ui() {
-    // Слева — вкладки с командами и параметрами, справа — окно с 3D-моделью.
+    // Макет 1600x900: слева синее меню, справа — приветствие или рабочая зона.
     QWidget* centralWidget = new QWidget(this);
+    centralWidget->setObjectName("central");
     QHBoxLayout* mainLayout = new QHBoxLayout(centralWidget);
+    mainLayout->setContentsMargins(24, 24, 24, 24);
+    mainLayout->setSpacing(20);
 
-    QWidget* sidebar = new QWidget(centralWidget);
-    sidebar->setFixedWidth(320);
-    QVBoxLayout* sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(0, 0, 0, 0);
+    QWidget* navPanel = new QWidget(centralWidget);
+    navPanel->setObjectName("navPanel");
+    navPanel->setFixedWidth(360);
+    QVBoxLayout* navLayout = new QVBoxLayout(navPanel);
+    navLayout->setContentsMargins(20, 20, 20, 20);
+    navLayout->setSpacing(20);
 
-    sidebarTabs = new QTabWidget(sidebar);
+    navGroup = new QButtonGroup(this);
+    navGroup->setExclusive(true);
+    const QStringList navNames{"Данные", "Печать", "Редактор", "Экспорт"};
+    for (int i = 0; i < navNames.size(); ++i) {
+        QPushButton* button = new QPushButton(navNames[i], navPanel);
+        button->setObjectName("navButton");
+        button->setFixedSize(320, 100);
+        button->setCheckable(true);
+        button->setCursor(Qt::PointingHandCursor);
+        navGroup->addButton(button, i);
+        connect(button, &QPushButton::clicked,
+                this, [this, i]() { show_option(i); });
+        navLayout->addWidget(button, 0, Qt::AlignHCenter);
+    }
+    navLayout->addStretch(1);
+
+    QPushButton* exitButton = new QPushButton("ВЫЙТИ", navPanel);
+    exitButton->setObjectName("exitButton");
+    exitButton->setFixedSize(320, 100);
+    exitButton->setCursor(Qt::PointingHandCursor);
+    connect(exitButton, &QPushButton::clicked, this, &QWidget::close);
+    navLayout->addWidget(exitButton, 0, Qt::AlignHCenter);
+
+    contentStack = new QStackedWidget(centralWidget);
+    homePage = new QWidget(contentStack);
+    homePage->setObjectName("homePage");
+    QVBoxLayout* homeLayout = new QVBoxLayout(homePage);
+    homeLayout->setAlignment(Qt::AlignCenter);
+    homeLayout->setSpacing(10);
+    QLabel* homeTitle = new QLabel("GRDECL", homePage);
+    homeTitle->setObjectName("homeTitle");
+    homeTitle->setAlignment(Qt::AlignCenter);
+    QLabel* homeHint = new QLabel("Выберите раздел слева", homePage);
+    homeHint->setObjectName("homeHint");
+    homeHint->setAlignment(Qt::AlignCenter);
+    homeLayout->addWidget(homeTitle);
+    homeLayout->addWidget(homeHint);
+    contentStack->addWidget(homePage);
+
+    QFrame* controlPanel = new QFrame(centralWidget);
+    controlPanel->setObjectName("controlPanel");
+    controlPanel->setFixedWidth(360);
+    QVBoxLayout* controlLayout = new QVBoxLayout(controlPanel);
+    controlLayout->setContentsMargins(12, 12, 12, 12);
+    controlLayout->setSpacing(8);
+
+    sidebarTabs = new QTabWidget(controlPanel);
+    sidebarTabs->setObjectName("controlTabs");
     sidebarTabs->setDocumentMode(true);
-    sidebarLayout->addWidget(sidebarTabs, 1);
+    sidebarTabs->tabBar()->hide();
+    controlLayout->addWidget(sidebarTabs, 1);
+
+    // Каждая страница прокручивается: окно 1600x900 не должно расти из-за
+    // высокого содержимого «Редактора» или «Печати».
+    auto wrap_page = [](QWidget* page) -> QScrollArea* {
+        QScrollArea* area = new QScrollArea;
+        area->setObjectName("pageScroll");
+        area->setFrameShape(QFrame::NoFrame);
+        area->setWidgetResizable(true);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        area->viewport()->setAutoFillBackground(false);
+        area->setWidget(page);
+        return area;
+    };
 
     // --- Вкладка «Данные» -------------------------------------------------
     QWidget* dataPage = new QWidget(sidebarTabs);
+    dataPage->setObjectName("tabPage");
     QVBoxLayout* dataLayout = new QVBoxLayout(dataPage);
 
     // Одна кнопка импорта: режим выбирается рядом, чтобы не дублировать открытие файла.
@@ -189,10 +261,11 @@ void MainWindow::setup_ui() {
     });
     dataLayout->addWidget(showAxesCheck);
     dataLayout->addStretch();
-    sidebarTabs->addTab(dataPage, "Данные");
+    sidebarTabs->addTab(wrap_page(dataPage), "Данные");
 
     // --- Вкладка «Печать» -------------------------------------------------
     QWidget* printPage = new QWidget(sidebarTabs);
+    printPage->setObjectName("tabPage");
     QVBoxLayout* printLayout = new QVBoxLayout(printPage);
 
     printLayout->addWidget(new QLabel("Свойство", printPage));
@@ -263,11 +336,12 @@ void MainWindow::setup_ui() {
     printHint->setWordWrap(true);
     printLayout->addWidget(printHint);
     printLayout->addStretch();
-    sidebarTabs->addTab(printPage, "Печать");
+    sidebarTabs->addTab(wrap_page(printPage), "Печать");
 
     // --- Вкладка «Редактор» ----------------------------------------------
     // Редактор доступен и для обычной сетки, и для печатного тела.
     QWidget* editorPage = new QWidget(sidebarTabs);
+    editorPage->setObjectName("tabPage");
     QVBoxLayout* editLayout = new QVBoxLayout(editorPage);
 
     QWidget* undoRow = new QWidget(editorPage);
@@ -354,13 +428,15 @@ void MainWindow::setup_ui() {
     editLayout->addWidget(smoothHint);
 
     editStatusLabel = new QLabel("Редактор: модель не загружена", editorPage);
+    editStatusLabel->setObjectName("editStatusLabel");
     editStatusLabel->setWordWrap(true);
     editLayout->addWidget(editStatusLabel);
     editLayout->addStretch();
-    sidebarTabs->addTab(editorPage, "Редактор");
+    sidebarTabs->addTab(wrap_page(editorPage), "Редактор");
 
     // --- Вкладка «Экспорт» -----------------------------------------------
     QWidget* exportPage = new QWidget(sidebarTabs);
+    exportPage->setObjectName("tabPage");
     QVBoxLayout* exportLayout = new QVBoxLayout(exportPage);
 
     QPushButton* btnExport = new QPushButton("Экспорт в .OBJ", exportPage);
@@ -394,15 +470,13 @@ void MainWindow::setup_ui() {
     exportHint->setWordWrap(true);
     exportLayout->addWidget(exportHint);
     exportLayout->addStretch();
-    sidebarTabs->addTab(exportPage, "Экспорт");
+    sidebarTabs->addTab(wrap_page(exportPage), "Экспорт");
 
-    // Статус модели виден на любой вкладке.
-    statusLabel = new QLabel("Модель не загружена", sidebar);
+    // Статус модели виден на любой вкладке рабочей зоны.
+    statusLabel = new QLabel("Модель не загружена", controlPanel);
+    statusLabel->setObjectName("statusLabel");
     statusLabel->setWordWrap(true);
-    sidebarLayout->addWidget(statusLabel);
-
-    apply_import_mode();
-    mainLayout->addWidget(sidebar);
+    controlLayout->addWidget(statusLabel);
 
     vtkWidget = new QVTKOpenGLNativeWidget(centralWidget);
     vtkWidget->setRenderWindow(vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New());
@@ -415,8 +489,48 @@ void MainWindow::setup_ui() {
     renderer->SetBackground2(0.8, 0.9, 1.0);
     renderer->GradientBackgroundOn();
 
-    mainLayout->addWidget(vtkWidget, 1);
+    workspace = new QWidget(centralWidget);
+    workspace->setObjectName("workspace");
+    QHBoxLayout* workspaceLayout = new QHBoxLayout(workspace);
+    workspaceLayout->setContentsMargins(0, 0, 0, 0);
+    workspaceLayout->setSpacing(20);
+    workspaceLayout->addWidget(controlPanel);
+    workspaceLayout->addWidget(vtkWidget, 1);
+    contentStack->addWidget(workspace);
+    contentStack->setCurrentWidget(homePage);
+
+    apply_import_mode();
+    mainLayout->addWidget(navPanel);
+    mainLayout->addWidget(contentStack, 1);
     setCentralWidget(centralWidget);
+
+    // Esc возвращает на главный экран; выбранная вкладка сохраняется.
+    QShortcut* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    connect(escape, &QShortcut::activated, this, &MainWindow::show_home);
+}
+
+void MainWindow::show_option(int index) {
+    if (!sidebarTabs || !contentStack || !workspace) return;
+    if (index < 0 || index >= sidebarTabs->count()) return;
+    sidebarTabs->setCurrentIndex(index);
+    contentStack->setCurrentWidget(workspace);
+    if (navGroup) {
+        if (QAbstractButton* button = navGroup->button(index)) {
+            button->setChecked(true);
+        }
+    }
+}
+
+void MainWindow::show_home() {
+    if (!contentStack || !homePage) return;
+    contentStack->setCurrentWidget(homePage);
+    if (navGroup) {
+        navGroup->setExclusive(false);
+        for (QAbstractButton* button : navGroup->buttons()) {
+            button->setChecked(false);
+        }
+        navGroup->setExclusive(true);
+    }
 }
 
 void MainWindow::showEvent(QShowEvent* event) {
@@ -471,6 +585,7 @@ void MainWindow::open_file_dialog() {
 }
 
 void MainWindow::load_grid_deck(const QString& file_path) {
+    show_option(0);
     try {
         // Сначала проверяем файл и размеры сетки, затем читаем геометрию и активность ячеек.
         Parser parser(file_path.toStdString());
@@ -552,6 +667,7 @@ void MainWindow::open_print_dialog() {
 
 void MainWindow::prepare_print_deck(const QString& deck_path) {
     if (deck_path.isEmpty()) return;
+    show_option(1);
     const std::string deck = deck_path.toStdString();
     const bool all_cells = printAllCells->isChecked();
     std::string property;
@@ -634,6 +750,7 @@ void MainWindow::open_deck_path(const QString& path, bool print_mode) {
     // индекса сигнала не будет — вызываем явно.
     importModeCombo->setCurrentIndex(print_mode ? 1 : 0);
     apply_import_mode();
+    show_option(print_mode ? 1 : 0);
     if (print_mode) {
         prepare_print_deck(info.absoluteFilePath());
     } else {
