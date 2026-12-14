@@ -90,6 +90,9 @@ grdecl_export deck.GRDECL body.stl
 grdecl_export deck.GRDECL body.obj --keyword FLUIDS --code 5 --size 140
 grdecl_export deck.GRDECL body.ply --pitch 0.25 --layer 0 --all-bodies
 
+# Вся активная сетка (ACTNUM), без привязки к коду свойства.
+grdecl_export deck.GRDECL body.stl --all --size 140 --pitch 0.5 --vertical 30
+
 # Замер стадий и контрольная сумма вершин (проверка детерминизма).
 grdecl_bench deck.GRDECL
 GRDECL_NO_THREADS=1 grdecl_bench deck.GRDECL   # последовательно
@@ -107,6 +110,7 @@ GRDECL_NO_THREADS=1 grdecl_bench deck.GRDECL   # последовательно
 | `--layer` | 0 | шаг по Z, мм; `0` означает «как `--pitch`» |
 | `--vertical` | 1 | вертикальный масштаб |
 | `--code` | 5 | код свойства; активные ячейки — `ACTNUM > 0 && property == code` |
+| `--all` | выкл | печатать все активные ячейки (`ACTNUM`), свойство и код не нужны |
 | `--all-bodies` | выкл | оставить все связные тела; по умолчанию — только largest |
 
 Слишком крупный `pitch`/`layer` приводит к пустой выборке: сообщение об ошибке

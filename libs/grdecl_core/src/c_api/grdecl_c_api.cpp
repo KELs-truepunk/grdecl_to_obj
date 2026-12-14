@@ -26,6 +26,7 @@ grdecl_print::PrintOptions to_options(const GrdeclPrintOptionsC* options) {
     if (options == nullptr) return result;
 
     result.code = options->code;
+    result.all_cells = options->all_cells != 0;
     result.size_mm = options->size_mm;
     result.pitch_mm = options->pitch_mm;
     result.vertical_scale = options->vertical_scale;
@@ -124,8 +125,9 @@ int grdecl_build_print_mesh(const char* deck_path, const char* property_path,
                             const GrdeclPrintOptionsC* options,
                             GrdeclMeshC* mesh) {
     g_last_error.clear();
-    if (deck_path == nullptr || property_path == nullptr || keyword == nullptr ||
-        mesh == nullptr) {
+    const bool all_cells = options != nullptr && options->all_cells != 0;
+    if (deck_path == nullptr || mesh == nullptr ||
+        (!all_cells && (property_path == nullptr || keyword == nullptr))) {
         set_error("invalid argument");
         return 0;
     }
@@ -141,7 +143,8 @@ int grdecl_build_print_mesh(const char* deck_path, const char* property_path,
             };
         }
         result = grdecl_print::build_print_mesh(
-            deck_path, property_path, keyword, print_options);
+            deck_path, property_path != nullptr ? property_path : "",
+            keyword != nullptr ? keyword : "", print_options);
     } catch (const grdecl_core::Cancelled&) {
         set_error("cancelled");
         return 0;
@@ -295,8 +298,9 @@ int grdecl_model_load_print(GrdeclModelC* model, const char* deck_path,
                             const char* property_path, const char* keyword,
                             const GrdeclPrintOptionsC* options) {
     g_last_error.clear();
-    if (model == nullptr || deck_path == nullptr || property_path == nullptr ||
-        keyword == nullptr) {
+    const bool all_cells = options != nullptr && options->all_cells != 0;
+    if (model == nullptr || deck_path == nullptr ||
+        (!all_cells && (property_path == nullptr || keyword == nullptr))) {
         set_error("invalid argument");
         return 0;
     }
@@ -308,7 +312,8 @@ int grdecl_model_load_print(GrdeclModelC* model, const char* deck_path,
             };
         }
         const auto result = grdecl_print::build_print_mesh(
-            deck_path, property_path, keyword, print_options);
+            deck_path, property_path != nullptr ? property_path : "",
+            keyword != nullptr ? keyword : "", print_options);
         if (!result.ok) {
             set_error(result.error);
             return 0;
@@ -322,7 +327,8 @@ int grdecl_model_load_print(GrdeclModelC* model, const char* deck_path,
         model->editor.set_print(state);
         // Сохраняем происхождение модели: Qt-просмотрщик показывает эти
         // числа в статусе, панель Petrel должна показывать то же самое.
-        model->code = options != nullptr ? options->code : 5;
+        model->code = all_cells ? -1
+                                : (options != nullptr ? options->code : 5);
         model->selected_cells = static_cast<int>(result.selected_cells);
         model->bodies = static_cast<int>(result.bodies);
         model->property_keyword = result.property_keyword;

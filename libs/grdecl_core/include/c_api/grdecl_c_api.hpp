@@ -27,6 +27,9 @@ struct GrdeclPrintOptionsC {
     double layer_pitch_mm;    // 0 — использовать pitch_mm
     GrdeclProgressCallback progress;
     void* user_data;
+    // Печатать все активные ячейки (ACTNUM), игнорируя code и свойство.
+    // В этом режиме property_path/keyword могут быть nullptr или "".
+    int all_cells;
 };
 
 struct GrdeclMeshC {

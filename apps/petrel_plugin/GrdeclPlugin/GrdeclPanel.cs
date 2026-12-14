@@ -38,6 +38,7 @@ namespace GrdeclPlugin
         private readonly TextBox propertyBox = new TextBox();
         private readonly ComboBox keywordCombo = new ComboBox();
         private readonly ComboBox codeCombo = new ComboBox();
+        private readonly CheckBox allCellsCheck = new CheckBox();
         private readonly ComboBox formatCombo = new ComboBox();
 
         private readonly NumericUpDown sizeSpin = new NumericUpDown();
@@ -172,6 +173,17 @@ namespace GrdeclPlugin
             AddField(table, "Свойство:", PathRow(propertyBox, PickProperty));
             AddField(table, "Keyword:", keywordCombo);
             AddField(table, "Код:", codeCombo);
+
+            allCellsCheck.Text = "Все активные ячейки (ACTNUM)";
+            allCellsCheck.AutoSize = true;
+            allCellsCheck.CheckedChanged += (s, e) =>
+            {
+                codeCombo.Enabled = !allCellsCheck.Checked;
+                keywordCombo.Enabled = !allCellsCheck.Checked;
+                if (!allCellsCheck.Checked) RefreshCodesAsync();
+                UpdateBuildButton();
+            };
+            AddWide(table, allCellsCheck);
 
             keywordCombo.SelectedIndexChanged += (s, e) => RefreshCodesAsync();
             deckBox.TextChanged += (s, e) => UpdateBuildButton();
@@ -591,8 +603,8 @@ namespace GrdeclPlugin
             string deck = deckBox.Text.Trim();
             string property = propertyBox.Text.Trim();
             string keyword = keywordCombo.SelectedItem as string;
-            if (!File.Exists(deck) || !File.Exists(property) ||
-                string.IsNullOrEmpty(keyword))
+            if (!File.Exists(deck) || allCellsCheck.Checked ||
+                !File.Exists(property) || string.IsNullOrEmpty(keyword))
             {
                 codeCombo.Items.Clear();
                 UpdateBuildButton();
@@ -668,26 +680,30 @@ namespace GrdeclPlugin
 
         private void UpdateBuildButton()
         {
+            bool allCells = allCellsCheck.Checked;
             bool ready = !busy && File.Exists(deckBox.Text.Trim()) &&
-                         File.Exists(propertyBox.Text.Trim()) &&
-                         keywordCombo.SelectedItem is string &&
-                         codeCombo.SelectedItem is CodeChoice;
+                         (allCells ||
+                          (File.Exists(propertyBox.Text.Trim()) &&
+                           keywordCombo.SelectedItem is string &&
+                           codeCombo.SelectedItem is CodeChoice));
             buildButton.Enabled = ready;
         }
 
         private NativeCore.PrintOptions ReadOptions()
         {
             var code = codeCombo.SelectedItem as CodeChoice;
+            bool allCells = allCellsCheck.Checked;
             return new NativeCore.PrintOptions
             {
-                code = code != null ? code.Code : 5,
+                code = allCells ? -1 : (code != null ? code.Code : 5),
                 size_mm = (double)sizeSpin.Value,
                 pitch_mm = (double)pitchXySpin.Value,
                 vertical_scale = (double)verticalSpin.Value,
                 largest_body_only = largestCheck.Checked ? 1 : 0,
                 layer_pitch_mm = (double)pitchZSpin.Value,
                 progress = IntPtr.Zero,
-                user_data = IntPtr.Zero
+                user_data = IntPtr.Zero,
+                all_cells = allCells ? 1 : 0
             };
         }
 
@@ -697,11 +713,19 @@ namespace GrdeclPlugin
             string deck = deckBox.Text.Trim();
             string property = propertyBox.Text.Trim();
             string keyword = keywordCombo.SelectedItem as string;
-            if (!File.Exists(deck) || !File.Exists(property) ||
-                string.IsNullOrEmpty(keyword))
+            bool allCells = allCellsCheck.Checked;
+            if (!File.Exists(deck) ||
+                (!allCells && (!File.Exists(property) ||
+                               string.IsNullOrEmpty(keyword))))
             {
-                LogError("Укажите существующие deck, файл свойства и keyword.");
+                LogError("Укажите существующие deck, файл свойства и keyword " +
+                         "(или включите «Все активные ячейки»).");
                 return;
+            }
+            if (allCells)
+            {
+                property = string.Empty;
+                keyword = string.Empty;
             }
 
             var options = ReadOptions();
@@ -846,14 +870,19 @@ namespace GrdeclPlugin
             {
                 lastStats = stats.Value;
                 string keyword = string.IsNullOrEmpty(stats.Value.property_keyword)
-                    ? (keywordCombo.SelectedItem as string ?? "—")
+                    ? (stats.Value.code < 0
+                        ? "все активные ячейки"
+                        : (keywordCombo.SelectedItem as string ?? "—"))
                     : stats.Value.property_keyword;
+                string codeText = stats.Value.code < 0
+                    ? "все"
+                    : stats.Value.code.ToString();
                 statusLabel.Text = string.Format(
                     "Печатное тело\nСвойство: {0} (код: {1})\nКлеток: {2:N0}\n" +
                     "Треугольников: {3:N0}\nТела: {4:N0}\n" +
                     "Габариты: {5:F1} × {6:F1} × {7:F1} мм\n" +
                     "Объём: {8:F1} мм³\nWatertight: {9}",
-                    keyword, stats.Value.code, stats.Value.selected_cells,
+                    keyword, codeText, stats.Value.selected_cells,
                     stats.Value.triangle_count, stats.Value.bodies,
                     stats.Value.size_x, stats.Value.size_y, stats.Value.size_z,
                     stats.Value.volume,

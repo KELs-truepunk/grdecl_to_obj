@@ -295,11 +295,68 @@ void test_packed_cell_export() {
     fs::remove_all(dir);
 }
 
+void test_all_active_cells() {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path dir = fs::temp_directory_path() /
+                         ("grdecl_all_cells_test_" + std::to_string(stamp));
+    fs::create_directories(dir);
+    const fs::path deck = dir / "two.GRDECL";
+    const fs::path property = dir / "sat_zones.GRDECL";
+
+    write_file(deck,
+        "SPECGRID 2 1 1 /\n"
+        "COORD\n"
+        "0 0 1000 0 0 2000\n"
+        "100 0 1000 100 0 2000\n"
+        "200 0 1000 200 0 2000\n"
+        "0 100 1000 0 100 2000\n"
+        "100 100 1000 100 100 2000\n"
+        "200 100 1000 200 100 2000\n"
+        "/\n"
+        "ZCORN\n"
+        "1000 1000 1000 1000 1000 1000 1000 1000\n"
+        "1100 1100 1100 1100 1100 1100 1100 1100\n"
+        "/\n"
+        "ACTNUM 1 1 /\n");
+    write_file(property, "SAT_ZONES 5 7 /\n");
+
+    grdecl_print::PrintOptions options;
+    options.pitch_mm = 5.0;
+    options.vertical_scale = 0.2;
+    options.size_mm = 50.0;
+
+    const auto only5 = grdecl_print::build_print_mesh(
+        deck.string(), property.string(), "SAT_ZONES", options);
+    check(only5.ok, "all: code 5 built (" + only5.error + ")");
+    check(only5.selected_cells == 1, "all: code 5 selects one cell");
+    check(!only5.all_cells && only5.property_keyword == "SAT_ZONES",
+          "all: property mode keeps keyword");
+
+    options.all_cells = true;
+    // В режиме all_cells файл свойства не нужен: передаём пустые пути.
+    const auto all = grdecl_print::build_print_mesh(
+        deck.string(), std::string(), std::string(), options);
+    check(all.ok, "all: all active cells built (" + all.error + ")");
+    check(all.all_cells, "all: result reports all_cells");
+    check(all.property_keyword.empty(), "all: property keyword is empty");
+    check(all.selected_cells == 2, "all: both active cells selected");
+    check(all.triangles > 0, "all: triangles generated");
+
+    const grdecl_print::TriangleMesh mesh{all.vertices};
+    const auto validation = grdecl_print::validate_mesh(mesh);
+    check(validation.watertight, "all: watertight (" + validation.error + ")");
+    check(validation.consistent_winding,
+          "all: consistent winding (" + validation.error + ")");
+
+    fs::remove_all(dir);
+}
+
 } // namespace
 
 int main() {
     test_marching_tetrahedra_box();
     test_single_cell_deck();
+    test_all_active_cells();
     test_packed_cell_export();
 
     if (failures != 0) {

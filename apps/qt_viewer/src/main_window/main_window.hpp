@@ -58,6 +58,7 @@ private slots:
     void open_print_dialog();
     void build_print_model();
     void refresh_print_codes();
+    void print_all_cells_toggled(bool all_cells);
     void print_build_finished();
     void codes_finished();
     void apply_import_mode();
@@ -122,6 +123,7 @@ private:
     QPushButton* btnBuildPrint;
     QComboBox* printKeywordCombo;
     QComboBox* printCodeCombo;
+    QCheckBox* printAllCells;
     QDoubleSpinBox* printSizeSpin;
     QDoubleSpinBox* printPitchSpin;
     QDoubleSpinBox* printLayerPitchSpin;

@@ -204,6 +204,11 @@ void MainWindow::setup_ui() {
     printCodeCombo = new QComboBox(printPage);
     printLayout->addWidget(printCodeCombo);
 
+    printAllCells = new QCheckBox("Все активные ячейки (ACTNUM)", printPage);
+    connect(printAllCells, &QCheckBox::toggled,
+            this, &MainWindow::print_all_cells_toggled);
+    printLayout->addWidget(printAllCells);
+
     btnBuildPrint = new QPushButton("Построить печатную модель", printPage);
     connect(btnBuildPrint, &QPushButton::clicked, this, &MainWindow::build_print_model);
     printLayout->addWidget(btnBuildPrint);
@@ -539,10 +544,11 @@ void MainWindow::open_print_dialog() {
     if (deck_path.isEmpty()) return;
 
     const std::string deck = deck_path.toStdString();
+    const bool all_cells = printAllCells->isChecked();
     std::string property;
     try {
         property = grdecl_print::find_property_file(deck, "FLUIDS");
-        if (property.empty()) {
+        if (property.empty() && !all_cells) {
             const QString manual = QFileDialog::getOpenFileName(
                 this, "Выберите файл со свойством (FLUIDS/SAT_ZONES)", "",
                 "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
@@ -550,17 +556,17 @@ void MainWindow::open_print_dialog() {
             property = manual.toStdString();
         }
 
-        auto keywords = grdecl_print::find_property_keywords(property);
-        if (keywords.empty()) {
-            QMessageBox::warning(this, "Печатная модель",
-                                 "В файле свойства не найдены FLUIDS/SAT_ZONES/SATNUM/PORO.");
-            return;
-        }
+        if (!property.empty()) {
+            auto keywords = grdecl_print::find_property_keywords(property);
+            if (keywords.empty() && !all_cells) {
+                QMessageBox::warning(this, "Печатная модель",
+                                     "В файле свойства не найдены FLUIDS/SAT_ZONES/SATNUM/PORO.");
+                return;
+            }
 
-        {
             const QSignalBlocker block(printKeywordCombo);
             printKeywordCombo->clear();
-            std::string chosen = keywords.front();
+            std::string chosen = keywords.empty() ? "FLUIDS" : keywords.front();
             for (const std::string& keyword : keywords) {
                 printKeywordCombo->addItem(QString::fromStdString(keyword),
                                            QString::fromStdString(keyword));
@@ -569,21 +575,67 @@ void MainWindow::open_print_dialog() {
             const int chosen_index = printKeywordCombo->findData(
                 QString::fromStdString(chosen));
             if (chosen_index >= 0) printKeywordCombo->setCurrentIndex(chosen_index);
+        } else {
+            const QSignalBlocker block(printKeywordCombo);
+            printKeywordCombo->clear();
         }
     } catch (const std::exception& e) {
-        QMessageBox::critical(this, "Печатная модель",
-                              QString("Ошибка чтения свойства: %1").arg(e.what()));
-        return;
+        if (!all_cells) {
+            QMessageBox::critical(this, "Печатная модель",
+                                  QString("Ошибка чтения свойства: %1").arg(e.what()));
+            return;
+        }
     }
 
     pending_deck = deck;
     pending_property = property;
-    pending_keyword = printKeywordCombo->currentData().toString().toStdString();
-    pending_code = 5;
+    pending_code = all_cells ? -1 : 5;
+    if (all_cells) {
+        pending_keyword.clear();
+        printCodeCombo->clear();
+        update_pending_status(
+            QString::fromUtf8("Все активные ячейки (ACTNUM)."));
+    } else {
+        pending_keyword = printKeywordCombo->currentData().toString().toStdString();
+        if (pending_keyword.empty()) {
+            QMessageBox::warning(this, "Печатная модель",
+                                 "Не удалось определить keyword свойства.");
+            return;
+        }
+        start_codes_load();
+    }
+}
+
+void MainWindow::print_all_cells_toggled(bool all_cells) {
+    if (!printCodeCombo || !printKeywordCombo) return;
+    printCodeCombo->setEnabled(!all_cells);
+    printKeywordCombo->setEnabled(!all_cells);
+    if (all_cells) {
+        if (codeWatcher) cancel_pending_operation();
+        pending_code = -1;
+        if (!pending_deck.empty()) {
+            update_pending_status(
+                QString::fromUtf8("Все активные ячейки (ACTNUM)."));
+        }
+        return;
+    }
+    if (pending_deck.empty()) return;
+    if (pending_property.empty()) {
+        update_pending_status(QString::fromUtf8(
+            "Для печати по коду выберите deck заново."));
+        return;
+    }
     start_codes_load();
 }
 
 void MainWindow::update_pending_status(const QString& hint) {
+    if (printAllCells && printAllCells->isChecked()) {
+        statusLabel->setText(
+            QString("Подготовлено для печати:\n%1\nВсе активные ячейки (ACTNUM)\n%2")
+                .arg(QString::fromStdString(pending_deck))
+                .arg(hint));
+        return;
+    }
     statusLabel->setText(
         QString("Подготовлено для печати:\n%1\nСвойство: %2 (%3)\n%4")
             .arg(QString::fromStdString(pending_deck))
@@ -689,7 +741,9 @@ void MainWindow::codes_finished() {
 }
 
 void MainWindow::build_print_model() {
-    if (pending_deck.empty() || pending_property.empty()) {
+    const bool all_cells = printAllCells->isChecked();
+    if (pending_deck.empty() ||
+        (!all_cells && pending_property.empty())) {
         QMessageBox::warning(this, "Печатная модель",
                              "Сначала откройте GRDECL в режиме «Модель для печати».");
         return;
@@ -698,7 +752,8 @@ void MainWindow::build_print_model() {
     if (codeWatcher) cancel_pending_operation();
 
     grdecl_print::PrintOptions options;
-    options.code = printCodeCombo->currentData().toInt();
+    options.all_cells = all_cells;
+    options.code = all_cells ? -1 : printCodeCombo->currentData().toInt();
     options.size_mm = printSizeSpin->value();
     options.pitch_mm = printPitchSpin->value();
     options.layer_pitch_mm = printLayerPitchSpin->value();
@@ -707,8 +762,8 @@ void MainWindow::build_print_model() {
     pending_code = options.code;
 
     const std::string deck = pending_deck;
-    const std::string property = pending_property;
-    const std::string keyword = pending_keyword;
+    const std::string property = all_cells ? std::string() : pending_property;
+    const std::string keyword = all_cells ? std::string("FLUIDS") : pending_keyword;
     make_progress_dialog(QString::fromUtf8("Построение печатной модели..."));
     const auto cancel = operationCancel;
     auto callback = [this, cancel](const char* stage, double fraction) {
@@ -786,11 +841,17 @@ void MainWindow::apply_print_result(const grdecl_print::PrintResult& result, int
         max_y = std::max(max_y, result.vertices[i + 1]);
         max_z = std::max(max_z, result.vertices[i + 2]);
     }
+    const QString propertyText = result.all_cells
+        ? QString::fromUtf8("все активные ячейки")
+        : QString::fromStdString(result.property_keyword);
+    const QString codeText = result.all_cells
+        ? QString::fromUtf8("все")
+        : QString::number(code);
     statusLabel->setText(
         QString("Печатное тело\nСвойство: %1 (код: %2)\nКлеток: %3\nТреугольников: %4\n"
                 "Тела: %5\nГабариты: %6 x %7 x %8 мм\nОбъём: %9 мм³\nWatertight: %10")
-            .arg(QString::fromStdString(result.property_keyword))
-            .arg(code)
+            .arg(propertyText)
+            .arg(codeText)
             .arg(result.selected_cells)
             .arg(result.triangles)
             .arg(result.bodies)

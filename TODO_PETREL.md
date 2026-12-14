@@ -87,6 +87,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
 
 - [x] Порт логики `petrel_to_stl.py`:
   - [x] выбор активных ячеек по коду свойства (`ACTNUM > 0 && property == code`);
+  - [x] режим «все активные ячейки» (`--all`, `PrintOptions::all_cells`):
+        печать всей сетки по `ACTNUM`, без файла свойства и кода;
   - [x] построение 8 углов выбранных ячеек;
   - [x] масштаб `size-mm`, `vertical-scale`, `pitch-mm`, `layer-pitch-mm`;
   - [x] voxel-сэмплинг по 6 тетраэдрам на ячейку;
@@ -138,6 +140,8 @@ tests/                    — CTest: zcorn, parser, print, editor, c_api, ach
   - [x] автоопределение папки `paramaters/` и файлов свойств;
   - [x] список найденных keyword (FLUIDS/SAT_ZONES/SATNUM/PORO) с ручным выбором;
   - [x] список кодов с числом активных ячеек, код 5 по умолчанию;
+  - [x] чекбокс «Все активные ячейки (ACTNUM)»: печать всей сетки без выбора
+        свойства и кода (Qt, Petrel, C API);
   - [x] `size-mm`, `vertical-scale`, `pitch-mm`;
   - [x] `layer-pitch-mm` в GUI (по умолчанию равен `pitch-mm`);
   - [x] «только наибольшее тело»;

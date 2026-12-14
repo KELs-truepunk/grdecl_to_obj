@@ -98,6 +98,7 @@ bool build_cells(const std::vector<int>& dims,
                  const std::vector<float>& zcorn,
                  const std::vector<float>& actnum,
                  const std::vector<float>& categories,
+                 bool all_cells,
                  int code,
                  std::vector<Cell>& cells,
                  const grdecl_core::ProgressCallback& progress = {}) {
@@ -107,7 +108,8 @@ bool build_cells(const std::vector<int>& dims,
     const size_t need_zcorn = 8ull * total;
 
     if (coords.size() < need_coords || zcorn.size() < need_zcorn ||
-        actnum.size() < total || categories.size() < total) {
+        actnum.size() < total ||
+        (!all_cells && categories.size() < total)) {
         return false;
     }
 
@@ -118,7 +120,7 @@ bool build_cells(const std::vector<int>& dims,
                    static_cast<double>(idx) / static_cast<double>(total));
         }
         if (actnum[idx] < 0.5f) continue;
-        if (categories[idx] != static_cast<float>(code)) continue;
+        if (!all_cells && categories[idx] != static_cast<float>(code)) continue;
 
         const int k = static_cast<int>(idx / (static_cast<size_t>(nx) * ny));
         const int rem = static_cast<int>(idx % (static_cast<size_t>(nx) * ny));
@@ -495,69 +497,73 @@ PrintResult build_print_mesh(const std::string& deck_path,
         return result;
     }
 
-    report(progress, "load property", 0.25, 0.26, 0.0);
-    Parser property(property_path);
-    property.set_progress([&](const char*, double fraction) {
-        report(progress, "load property", 0.25, 0.26, fraction);
-        return true;
-    });
-    if (!property.load()) {
-        result.error = "cannot load " + property_path;
-        return result;
-    }
-    report(progress, "load property", 0.25, 0.26, 1.0);
-
-    auto parse_property_keywords = [&](const std::vector<std::string>& names) {
-        std::vector<Parser::KeywordRequest> requests;
-        requests.reserve(names.size());
-        for (const auto& name : names) {
-            Parser::KeywordRequest request;
-            request.keyword = name;
-            request.expected_values = total_cells;
-            requests.push_back(std::move(request));
-        }
-        auto callback = [&](const char* stage, double fraction) {
-            report(progress, "parse property", 0.26, 0.30, fraction);
+    std::vector<float> categories;
+    if (!options.all_cells) {
+        report(progress, "load property", 0.25, 0.26, 0.0);
+        Parser property(property_path);
+        property.set_progress([&](const char*, double fraction) {
+            report(progress, "load property", 0.25, 0.26, fraction);
             return true;
-        };
-        property.parse_keywords(requests, callback);
-        return requests;
-    };
-    std::string used_keyword = keyword;
-    auto property_requests = parse_property_keywords({used_keyword});
-    std::vector<float> categories = std::move(property_requests[0].values);
-    if (categories.empty()) {
-        // Mel экспортирует свойство как SAT_ZONES, jurasic/ach — как FLUIDS.
-        // Один проход на все кандидаты: раньше каждый пробовался отдельно.
-        std::vector<std::string> alternatives;
-        for (const char* candidate : kPropertyKeywords) {
-            if (lower_copy(candidate) == lower_copy(used_keyword)) continue;
-            if (!property.has_keyword(candidate)) continue;
-            alternatives.emplace_back(candidate);
+        });
+        if (!property.load()) {
+            result.error = "cannot load " + property_path;
+            return result;
         }
-        if (!alternatives.empty()) {
-            auto candidates = parse_property_keywords(alternatives);
-            for (size_t i = 0; i < candidates.size(); ++i) {
-                if (candidates[i].values.empty()) continue;
-                used_keyword = alternatives[i];
-                categories = std::move(candidates[i].values);
-                break;
+        report(progress, "load property", 0.25, 0.26, 1.0);
+
+        auto parse_property_keywords = [&](const std::vector<std::string>& names) {
+            std::vector<Parser::KeywordRequest> requests;
+            requests.reserve(names.size());
+            for (const auto& name : names) {
+                Parser::KeywordRequest request;
+                request.keyword = name;
+                request.expected_values = total_cells;
+                requests.push_back(std::move(request));
+            }
+            auto callback = [&](const char* stage, double fraction) {
+                report(progress, "parse property", 0.26, 0.30, fraction);
+                return true;
+            };
+            property.parse_keywords(requests, callback);
+            return requests;
+        };
+        std::string used_keyword = keyword;
+        auto property_requests = parse_property_keywords({used_keyword});
+        categories = std::move(property_requests[0].values);
+        if (categories.empty()) {
+            // Mel экспортирует свойство как SAT_ZONES, jurasic/ach — как FLUIDS.
+            // Один проход на все кандидаты: раньше каждый пробовался отдельно.
+            std::vector<std::string> alternatives;
+            for (const char* candidate : kPropertyKeywords) {
+                if (lower_copy(candidate) == lower_copy(used_keyword)) continue;
+                if (!property.has_keyword(candidate)) continue;
+                alternatives.emplace_back(candidate);
+            }
+            if (!alternatives.empty()) {
+                auto candidates = parse_property_keywords(alternatives);
+                for (size_t i = 0; i < candidates.size(); ++i) {
+                    if (candidates[i].values.empty()) continue;
+                    used_keyword = alternatives[i];
+                    categories = std::move(candidates[i].values);
+                    break;
+                }
             }
         }
+        if (categories.empty()) {
+            result.error = keyword + " is missing in " + property_path;
+            return result;
+        }
+        if (!grdecl_core::validate_property_size(
+                dims, categories.size(), used_keyword, property_path, size_error)) {
+            result.error = size_error;
+            return result;
+        }
+        result.property_keyword = used_keyword;
     }
-    if (categories.empty()) {
-        result.error = keyword + " is missing in " + property_path;
-        return result;
-    }
-    if (!grdecl_core::validate_property_size(
-            dims, categories.size(), used_keyword, property_path, size_error)) {
-        result.error = size_error;
-        return result;
-    }
-    result.property_keyword = used_keyword;
+    result.all_cells = options.all_cells;
 
     std::vector<Cell> cells;
-    if (!build_cells(dims, coords, zcorn, actnum, categories,
+    if (!build_cells(dims, coords, zcorn, actnum, categories, options.all_cells,
                      options.code, cells, progress)) {
         result.error = "COORD/ZCORN/ACTNUM/property have inconsistent sizes";
         return result;
@@ -570,7 +576,9 @@ PrintResult build_print_mesh(const std::string& deck_path,
     std::vector<float>().swap(actnum);
     std::vector<float>().swap(categories);
     if (cells.empty()) {
-        result.error = "no active cells with code " + std::to_string(options.code);
+        result.error = options.all_cells
+            ? "no active cells (ACTNUM)"
+            : "no active cells with code " + std::to_string(options.code);
         return result;
     }
 

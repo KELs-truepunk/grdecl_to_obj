@@ -75,6 +75,7 @@ int main() {
     options.layer_pitch_mm = 0.0;
     options.progress = nullptr;
     options.user_data = nullptr;
+    options.all_cells = 0;
 
     GrdeclMeshC mesh;
     check(grdecl_build_print_mesh(deck.string().c_str(), property.string().c_str(),
@@ -104,6 +105,17 @@ int main() {
     grdecl_free_mesh(&mesh);
     check(mesh.vertices == nullptr && mesh.triangle_count == 0,
           "c_api: mesh freed");
+
+    // Режим «все активные ячейки»: свойство и keyword не нужны.
+    options.all_cells = 1;
+    options.code = -1;
+    check(grdecl_build_print_mesh(deck.string().c_str(), "", "",
+                                  &options, &mesh) == 1,
+          std::string("c_api: all cells built (") + grdecl_last_error() + ")");
+    check(mesh.triangle_count > 0, "c_api: all cells mesh data");
+    grdecl_free_mesh(&mesh);
+    options.all_cells = 0;
+    options.code = 5;
 
     // Прогресс доходит до вызова и передаёт stage; отмена возвращает 0.
     int progress_calls = 0;
@@ -206,6 +218,19 @@ int main() {
                                   GRDECL_FORMAT_PLY) == 1 &&
                   fs::exists(model_ply),
               "c_api: model PLY export");
+
+        // Тот же режим через модель: код -1 и пустой keyword в статистике.
+        options.all_cells = 1;
+        options.code = -1;
+        check(grdecl_model_load_print(model, deck.string().c_str(), "", "",
+                                      &options) == 1,
+              std::string("c_api: model all cells (") + grdecl_last_error() + ")");
+        check(grdecl_model_stats(model, &stats) == 1 &&
+                  stats.code == -1 && stats.selected_cells == 1 &&
+                  stats.property_keyword[0] == '\0',
+              "c_api: model all-cells statistics");
+        options.all_cells = 0;
+        options.code = 5;
 
         grdecl_model_destroy(model);
     }

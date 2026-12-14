@@ -63,6 +63,7 @@ namespace GrdeclPlugin
             public double layer_pitch_mm; // 0 — использовать pitch_mm
             public IntPtr progress;       // указатель на ProgressCallback
             public IntPtr user_data;
+            public int all_cells;         // 1 — все активные ячейки, код игнорируется
         }
 
         /// <summary>

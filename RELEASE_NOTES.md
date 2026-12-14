@@ -6,8 +6,9 @@
 
 - Ядро C++17 без Qt/VTK: потоковый парсер GRDECL (INCLUDE, RLE, `D`-экспонента),
   валидация размеров против `SPECGRID`, corner-point геометрия.
-- Печатный пайплайн: выбор ячеек по коду свойства, сэмплинг, marching
-  tetrahedra, единое watertight-тело в миллиметрах, проверка объёма и рёбер.
+- Печатный пайплайн: выбор ячеек по коду свойства или все активные ячейки
+  (`ACTNUM`), сэмплинг, marching tetrahedra, единое watertight-тело
+  в миллиметрах, проверка объёма и рёбер.
 - Редактор: transform, clip, удаление связных тел, Taubin-сглаживание
   печатной поверхности, undo/redo/reset.
 - Экспорт STL/OBJ/PLY (печать), OBJ/PLY/VTK/VTU (обычная сетка).
@@ -40,10 +41,13 @@
 
 ```sh
 grdecl_export ach/ach.GRDECL body.stl
+grdecl_export ach/ach.GRDECL body_all.stl --all --pitch 0.5 --vertical 30
 grdecl_bench ach/ach.GRDECL
 ```
 
 Ожидаемо: 211 664 треугольника, объём 175.767 мм³, `watertight = yes`.
+Режим `--all` на `ach` даёт 466 936 активных ячеек и ~1.14 млн треугольников
+при `--pitch 0.5 --vertical 30` (watertight).
 
 ## Известные ограничения
 

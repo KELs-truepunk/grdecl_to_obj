@@ -86,7 +86,9 @@ dumpbin /exports build-win\Release\grdecl_core.dll
 Поля добавлены в конец структур, поэтому старые вызывающие не ломаются.
 
 Структура `GrdeclPrintOptionsC` и C#-тип `NativeCore.PrintOptions` должны совпадать:
-поля `layer_pitch_mm`, `progress`, `user_data` добавлены в конец. `progress` —
+поля `layer_pitch_mm`, `progress`, `user_data`, `all_cells` добавлены в конец.
+`all_cells = 1` печатает все активные ячейки по `ACTNUM`; `property_path` и
+`keyword` в этом режиме можно передавать пустыми. `progress` —
 указатель на `int (double fraction, const char* stage, void* user_data)`;
 возврат `0` отменяет сборку, C API возвращает `0` с ошибкой `cancelled`.
 
@@ -98,6 +100,7 @@ dumpbin /exports build-win\Release\grdecl_core.dll
 ```bat
 build-win\Release\grdecl_export.exe ach\ach.GRDECL body.stl
 build-win\Release\grdecl_export.exe ach\ach.GRDECL body.obj --code 5 --pitch 0.25
+build-win\Release\grdecl_export.exe ach\ach.GRDECL body_all.stl --all --pitch 0.5 --vertical 30
 ```
 
 Поддерживаются `.stl`, `.obj`, `.ply`; по умолчанию код `5`, размер `140 мм`,

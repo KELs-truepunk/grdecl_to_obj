@@ -10,6 +10,9 @@ namespace grdecl_print {
 
 struct PrintOptions {
     int code = 5;
+    // Печатать все активные ячейки (ACTNUM), не фильтруя по коду свойства.
+    // В этом режиме property_path/keyword могут быть пустыми.
+    bool all_cells = false;
     // Самая длинная горизонтальная размерность готовой модели, мм.
     double size_mm = 140.0;
     double vertical_scale = 1.0;
@@ -32,7 +35,9 @@ struct PrintResult {
     bool ok = false;
     std::string error;
     // Фактически использованное свойство (FLUIDS, SAT_ZONES и т.д.).
+    // Пусто в режиме all_cells.
     std::string property_keyword;
+    bool all_cells = false;
     size_t selected_cells = 0;
     size_t grid_x = 0;
     size_t grid_y = 0;

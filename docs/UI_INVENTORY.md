@@ -32,7 +32,8 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
 | `[propertyPath]` | `propertyBox` | `Свойство:` | текстовое поле, **read-only**; справа кнопка `…` |
 | `[keyword]` | `keywordCombo` | `Keyword:` | выпадающий список (FLUIDS / SAT_ZONES / SATNUM / PORO), только выбор |
 | `[code]` | `codeCombo` | `Код:` | выпадающий список, подписи вида `5 (108177/466936)` — код и число активных ячеек |
-| `[build]` | `buildButton` | `Построить печатную модель` | основная кнопка, высота 32; disabled, пока не заполнены deck/свойство/keyword/код или идёт сборка |
+| `[allCells]` | `allCellsCheck` | `Все активные ячейки (ACTNUM)` | чекбокс; отключает выбор keyword/кода и позволяет печатать весь deck без файла свойства |
+| `[build]` | `buildButton` | `Построить печатную модель` | основная кнопка, высота 32; disabled, пока не заполнены deck/свойство/keyword/код (или deck + `allCells`) или идёт сборка |
 | `[refreshProps]` | кнопка | `Обновить свойства и коды` | вторичная |
 | `[dataHint]` | подпись-подсказка | «Файл свойства ищется рядом с deck в `paramaters/` или `parameters/`. Если FLUIDS нет, выберите другой keyword вручную.» | серый текст |
 
@@ -116,6 +117,7 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
   `Фильтр (только газ/нефть):`; `[showAxes]` — чекбокс `Показывать оси XYZ`
   (по умолчанию включён), в сцене — триада X/Y/Z в левом нижнем углу.
 - Вкладка «Печать»: `[printKeyword]`, `[printCode]` (с числом активных ячеек),
+  `[printAllCells]` — «Все активные ячейки (ACTNUM)»,
   `[printSize]`, `[printPitch]`, `[printLayerPitch]`, `[printVertical]`,
   `[printLargest]`, `[buildPrint]` + подсказка про шаг Z.
 - Вкладка «Редактор»: `[undo]`, `[redo]`, `[reset]`, `[shiftZ]` +
@@ -134,8 +136,9 @@ Dockable-панель внутри Petrel 2018.2. Открывается чер�
 
 `grdecl_cli.exe <deck.grdecl> [--no-mesh] [keyword]...` — консольный вывод.
 `grdecl_bench.exe <deck.grdecl> [--pitch ...] [--layer ...]` — замер стадий.
-`grdecl_export.exe <deck.grdecl> <out.stl|obj|ply> [--keyword ...] [--code ...]`
-— пакетный аналог кнопок «Построить» и «Сохранить». Рисовать не нужно, только
+`grdecl_export.exe <deck.grdecl> <out.stl|obj|ply> [--keyword ...] [--code ...] [--all]`
+— пакетный аналог кнопок «Построить» и «Сохранить». `--all` печатает все
+активные ячейки и не требует файла свойства. Рисовать не нужно, только
 упомянуть в документации.
 
 ---
