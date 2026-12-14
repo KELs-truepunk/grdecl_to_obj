@@ -1,5 +1,6 @@
 #pragma once
 #include <QMainWindow>
+#include <QString>
 #include <vtkSmartPointer.h>
 #include <vtkRenderer.h>
 #include <vtkAxesActor.h>
@@ -46,6 +47,10 @@ public:
     MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
+    // Открывает .GRDECL, переданный аргументом командной строки/ассоциацией.
+    // print_mode=true переключает вкладку «Печать» и готовит deck без сборки.
+    void open_deck_path(const QString& path, bool print_mode = false);
+
 protected:
     // Ориентационный виджет создаётся после первого показа: ему нужен
     // инициализированный интерактор окна рендера.
@@ -88,6 +93,8 @@ private:
     void setup_ui();
     void setup_orientation_marker();
     void show_welcome_box();
+    void load_grid_deck(const QString& file_path);
+    void prepare_print_deck(const QString& deck_path);
     void render_grid_state(const grdecl_editor::GridState& state,
                            size_t shown_cells);
     void render_print_state(const grdecl_editor::PrintState& state);

@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QApplication>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QGroupBox>
@@ -462,13 +463,17 @@ void MainWindow::show_welcome_box() {
 }
 
 void MainWindow::open_file_dialog() {
-    QString filePath = QFileDialog::getOpenFileName(this, "Открыть модель пласта", "", "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
-    
-    if (filePath.isEmpty()) return;
+    const QString file_path = QFileDialog::getOpenFileName(
+        this, "Открыть модель пласта", "",
+        "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
+    if (file_path.isEmpty()) return;
+    load_grid_deck(file_path);
+}
 
+void MainWindow::load_grid_deck(const QString& file_path) {
     try {
         // Сначала проверяем файл и размеры сетки, затем читаем геометрию и активность ячеек.
-        Parser parser(filePath.toStdString());
+        Parser parser(file_path.toStdString());
         if (!parser.load()) {
             QMessageBox::critical(this, "Ошибка", "Не удалось открыть файл.");
             return;
@@ -542,7 +547,11 @@ void MainWindow::open_print_dialog() {
         this, "Импорт GRDECL для 3D-печати", "",
         "GRDECL Files (*.GRDECL *.grdecl);;All Files (*)");
     if (deck_path.isEmpty()) return;
+    prepare_print_deck(deck_path);
+}
 
+void MainWindow::prepare_print_deck(const QString& deck_path) {
+    if (deck_path.isEmpty()) return;
     const std::string deck = deck_path.toStdString();
     const bool all_cells = printAllCells->isChecked();
     std::string property;
@@ -603,6 +612,32 @@ void MainWindow::open_print_dialog() {
             return;
         }
         start_codes_load();
+    }
+}
+
+void MainWindow::open_deck_path(const QString& path, bool print_mode) {
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile()) {
+        QMessageBox::warning(
+            this, "GRDECL",
+            QString("Файл не найден:\n%1").arg(path));
+        return;
+    }
+    if (info.suffix().compare("grdecl", Qt::CaseInsensitive) != 0) {
+        QMessageBox::warning(
+            this, "GRDECL",
+            QString("Ожидается файл .GRDECL:\n%1").arg(path));
+        return;
+    }
+
+    // setCurrentIndex сам вызывает apply_import_mode, но при совпадении
+    // индекса сигнала не будет — вызываем явно.
+    importModeCombo->setCurrentIndex(print_mode ? 1 : 0);
+    apply_import_mode();
+    if (print_mode) {
+        prepare_print_deck(info.absoluteFilePath());
+    } else {
+        load_grid_deck(info.absoluteFilePath());
     }
 }
 

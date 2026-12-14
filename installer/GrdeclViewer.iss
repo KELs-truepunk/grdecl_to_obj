@@ -44,13 +44,21 @@ SolidCompression=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 MinVersion=10.0
 AllowNoIcons=yes
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
+[CustomMessages]
+english.AssociateFiles=Associate .GRDECL files with GRDECL Viewer
+russian.AssociateFiles=Связать файлы .GRDECL с GRDECL Viewer
+english.FileAssociations=File associations
+russian.FileAssociations=Связь файлов
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "associate"; Description: "{cm:AssociateFiles}"; GroupDescription: "{cm:FileAssociations}"; Flags: checkedonce
 
 [Files]
 Source: "..\artifacts\GRDECL-Viewer\*"; DestDir: "{app}"; \
@@ -59,6 +67,21 @@ Source: "..\artifacts\GRDECL-Viewer\*"; DestDir: "{app}"; \
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Registry]
+; Ассоциация .GRDECL только для текущего пользователя: установщик per-user.
+Root: HKCU; Subkey: "Software\Classes\.GRDECL"; ValueType: string; \
+    ValueName: ""; ValueData: "GRDECL.Viewer"; Flags: uninsdeletevalue; \
+    Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\GRDECL.Viewer"; ValueType: string; \
+    ValueName: ""; ValueData: "GRDECL deck"; Flags: uninsdeletekey; \
+    Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\GRDECL.Viewer\DefaultIcon"; \
+    ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"; \
+    Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\GRDECL.Viewer\shell\open\command"; \
+    ValueType: string; ValueName: ""; \
+    ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: associate
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; \

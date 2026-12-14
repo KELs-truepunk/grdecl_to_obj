@@ -35,6 +35,17 @@ MSVC runtime) и portable ZIP. Установщик — `installer\GrdeclViewer.
 Требования: desktop OpenGL 3.2+. На RDP и в VM без GPU возможен медленный
 софтверный рендер.
 
+## Запуск
+
+```sh
+grdecl_viewer                    # пустое окно, открыть deck через кнопку
+grdecl_viewer model.GRDECL       # сразу открыть сетку
+grdecl_viewer --print model.GRDECL  # вкладка «Печать», сборка — по кнопке
+```
+
+Путь к `.GRDECL` можно передавать двойным кликом по файлу, если при установке
+включён пункт «Связать файлы .GRDECL» (per-user установщик).
+
 ## Возможности
 
 - Импорт только `.GRDECL`, автоопределение свойства рядом с deck.

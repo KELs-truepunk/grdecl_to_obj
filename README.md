@@ -85,6 +85,10 @@ grdecl_cli deck.GRDECL --no-mesh
 # Обычная corner-point сетка (треугольники + габариты).
 grdecl_cli deck.GRDECL
 
+# Qt-просмотрщик: открыть deck сразу при запуске (ассоциация .GRDECL).
+grdecl_viewer deck.GRDECL
+grdecl_viewer --print deck.GRDECL   # сразу вкладка «Печать», без сборки
+
 # Печатная модель в файл (как кнопки «Построить» + «Сохранить» в Petrel).
 grdecl_export deck.GRDECL body.stl
 grdecl_export deck.GRDECL body.obj --keyword FLUIDS --code 5 --size 140
