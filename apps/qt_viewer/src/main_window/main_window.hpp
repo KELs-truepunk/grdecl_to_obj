@@ -131,8 +131,12 @@ private:
     QComboBox* importModeCombo;
     QTabWidget* sidebarTabs;
     QStackedWidget* contentStack = nullptr;
+    QWidget* navPanel = nullptr;
     QWidget* homePage = nullptr;
     QWidget* workspace = nullptr;
+    QWidget* pageHeader = nullptr;
+    QLabel* pageTitle = nullptr;
+    QPushButton* backButton = nullptr;
     QButtonGroup* navGroup = nullptr;
     QPushButton* btnLoadParams;
     QPushButton* btnBuildPrint;

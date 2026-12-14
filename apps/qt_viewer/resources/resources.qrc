@@ -3,6 +3,8 @@
     <qresource prefix="/">
         <file>style.qss</file>
         <file>icons/check.svg</file>
+        <file>icons/chevron-down.svg</file>
+        <file>icons/chevron-up.svg</file>
         <file>fonts/NunitoSans-Regular.ttf</file>
         <file>fonts/NunitoSans-SemiBold.ttf</file>
         <file>fonts/NunitoSans-Bold.ttf</file>

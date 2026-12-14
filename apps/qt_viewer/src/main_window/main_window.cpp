@@ -12,6 +12,8 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QShortcut>
+#include <QSize>
+#include <QStyle>
 #include <QTabBar>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -137,7 +139,7 @@ void MainWindow::setup_ui() {
     mainLayout->setContentsMargins(24, 24, 24, 24);
     mainLayout->setSpacing(20);
 
-    QWidget* navPanel = new QWidget(centralWidget);
+    navPanel = new QWidget(centralWidget);
     navPanel->setObjectName("navPanel");
     navPanel->setFixedWidth(360);
     QVBoxLayout* navLayout = new QVBoxLayout(navPanel);
@@ -185,10 +187,10 @@ void MainWindow::setup_ui() {
 
     QFrame* controlPanel = new QFrame(centralWidget);
     controlPanel->setObjectName("controlPanel");
-    controlPanel->setFixedWidth(360);
+    controlPanel->setFixedWidth(400);
     QVBoxLayout* controlLayout = new QVBoxLayout(controlPanel);
-    controlLayout->setContentsMargins(12, 12, 12, 12);
-    controlLayout->setSpacing(8);
+    controlLayout->setContentsMargins(16, 16, 16, 16);
+    controlLayout->setSpacing(10);
 
     sidebarTabs = new QTabWidget(controlPanel);
     sidebarTabs->setObjectName("controlTabs");
@@ -491,11 +493,42 @@ void MainWindow::setup_ui() {
 
     workspace = new QWidget(centralWidget);
     workspace->setObjectName("workspace");
-    QHBoxLayout* workspaceLayout = new QHBoxLayout(workspace);
+    QVBoxLayout* workspaceLayout = new QVBoxLayout(workspace);
     workspaceLayout->setContentsMargins(0, 0, 0, 0);
-    workspaceLayout->setSpacing(20);
-    workspaceLayout->addWidget(controlPanel);
-    workspaceLayout->addWidget(vtkWidget, 1);
+    workspaceLayout->setSpacing(16);
+
+    // Верхняя строка полноэкранного раздела: крупная кнопка «Назад» и название.
+    pageHeader = new QWidget(workspace);
+    pageHeader->setObjectName("pageHeader");
+    QHBoxLayout* headerLayout = new QHBoxLayout(pageHeader);
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setSpacing(18);
+
+    backButton = new QPushButton("Назад", pageHeader);
+    backButton->setObjectName("backButton");
+    backButton->setFixedSize(180, 64);
+    backButton->setCursor(Qt::PointingHandCursor);
+    backButton->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
+    backButton->setIconSize(QSize(24, 24));
+    connect(backButton, &QPushButton::clicked, this, &MainWindow::show_home);
+    headerLayout->addWidget(backButton);
+
+    pageTitle = new QLabel("Данные", pageHeader);
+    pageTitle->setObjectName("pageTitle");
+    headerLayout->addWidget(pageTitle);
+    headerLayout->addStretch(1);
+
+    QWidget* body = new QWidget(workspace);
+    body->setObjectName("pageBody");
+    QHBoxLayout* bodyLayout = new QHBoxLayout(body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(20);
+    bodyLayout->addWidget(controlPanel);
+    bodyLayout->addWidget(vtkWidget, 1);
+
+    workspaceLayout->addWidget(pageHeader);
+    workspaceLayout->addWidget(body, 1);
+
     contentStack->addWidget(workspace);
     contentStack->setCurrentWidget(homePage);
 
@@ -507,13 +540,18 @@ void MainWindow::setup_ui() {
     // Esc возвращает на главный экран; выбранная вкладка сохраняется.
     QShortcut* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escape, &QShortcut::activated, this, &MainWindow::show_home);
+
+    show_home();
 }
 
 void MainWindow::show_option(int index) {
     if (!sidebarTabs || !contentStack || !workspace) return;
     if (index < 0 || index >= sidebarTabs->count()) return;
     sidebarTabs->setCurrentIndex(index);
+    if (pageTitle) pageTitle->setText(sidebarTabs->tabText(index));
     contentStack->setCurrentWidget(workspace);
+    // Раздел занимает всё окно: стартовая боковая панель полностью убирается.
+    if (navPanel) navPanel->setVisible(false);
     if (navGroup) {
         if (QAbstractButton* button = navGroup->button(index)) {
             button->setChecked(true);
@@ -523,6 +561,7 @@ void MainWindow::show_option(int index) {
 
 void MainWindow::show_home() {
     if (!contentStack || !homePage) return;
+    if (navPanel) navPanel->setVisible(true);
     contentStack->setCurrentWidget(homePage);
     if (navGroup) {
         navGroup->setExclusive(false);
@@ -637,7 +676,14 @@ void MainWindow::load_grid_deck(const QString& file_path) {
 void MainWindow::apply_import_mode() {
     const bool printing = importModeCombo->currentIndex() == 1;
     // Режим печати открывает свою вкладку, обычная сетка — вкладку данных.
-    if (sidebarTabs) sidebarTabs->setCurrentIndex(printing ? 1 : 0);
+    if (sidebarTabs) {
+        const int page = printing ? 1 : 0;
+        sidebarTabs->setCurrentIndex(page);
+        if (workspace && contentStack &&
+            contentStack->currentWidget() == workspace && pageTitle) {
+            pageTitle->setText(sidebarTabs->tabText(page));
+        }
+    }
     btnLoadParams->setVisible(!printing);
     zScaleLabel->setVisible(!printing);
     zScaleSpin->setVisible(!printing);
