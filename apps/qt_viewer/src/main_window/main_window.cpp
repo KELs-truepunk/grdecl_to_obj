@@ -217,8 +217,8 @@ void MainWindow::setup_ui() {
     controlPanel->setObjectName("controlPanel");
     controlPanel->setFixedWidth(400);
     QVBoxLayout* controlLayout = new QVBoxLayout(controlPanel);
-    controlLayout->setContentsMargins(16, 16, 16, 16);
-    controlLayout->setSpacing(10);
+    controlLayout->setContentsMargins(12, 12, 12, 12);
+    controlLayout->setSpacing(8);
 
     sidebarTabs = new QTabWidget(controlPanel);
     sidebarTabs->setObjectName("controlTabs");
@@ -376,6 +376,8 @@ void MainWindow::setup_ui() {
 
     QWidget* undoRow = new QWidget(editorPage);
     QHBoxLayout* undoRowLayout = new QHBoxLayout(undoRow);
+    undoRowLayout->setContentsMargins(0, 0, 0, 0);
+    undoRowLayout->setSpacing(8);
     QPushButton* btnUndo = new QPushButton("Undo", undoRow);
     QPushButton* btnRedo = new QPushButton("Redo", undoRow);
     QPushButton* btnReset = new QPushButton("Сброс", undoRow);
@@ -402,6 +404,8 @@ void MainWindow::setup_ui() {
 
     QWidget* placeRow = new QWidget(editorPage);
     QHBoxLayout* placeRowLayout = new QHBoxLayout(placeRow);
+    placeRowLayout->setContentsMargins(0, 0, 0, 0);
+    placeRowLayout->setSpacing(8);
     QPushButton* btnTable = new QPushButton("На стол", placeRow);
     QPushButton* btnCenter = new QPushButton("Центр XY", placeRow);
     connect(btnTable, &QPushButton::clicked, this, &MainWindow::editor_place_on_table);
@@ -436,6 +440,8 @@ void MainWindow::setup_ui() {
     editLayout->addWidget(new QLabel("Сглаживание: итерации / сила", editorPage));
     QWidget* smoothRow = new QWidget(editorPage);
     QHBoxLayout* smoothRowLayout = new QHBoxLayout(smoothRow);
+    smoothRowLayout->setContentsMargins(0, 0, 0, 0);
+    smoothRowLayout->setSpacing(8);
     editSmoothIterSpin = new QSpinBox(smoothRow);
     editSmoothIterSpin->setRange(1, 20);
     editSmoothIterSpin->setValue(2);
