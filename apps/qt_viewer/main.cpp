@@ -4,6 +4,8 @@
 #include <QFile>
 #include <QFont>
 #include <QFontDatabase>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
@@ -61,7 +63,18 @@ int main(int argc, char** argv) {
 
     //открываем главное окно
     MainWindow window;
-    window.show();
+    // Макет 1600x900 сохраняем, если экран позволяет учесть рамку окна и
+    // панель задач; на экране поменьше или при масштабировании — на весь экран.
+    const QRect available = QGuiApplication::primaryScreen() != nullptr
+        ? QGuiApplication::primaryScreen()->availableGeometry()
+        : QRect();
+    if (available.width() >= 1616 && available.height() >= 948) {
+        window.resize(1600, 900);
+        window.move(available.center() - window.rect().center());
+        window.show();
+    } else {
+        window.showMaximized();
+    }
 
     if (!startup_deck.isEmpty()) {
         // Путь из ассоциации файлов обрабатываем после старта event loop,

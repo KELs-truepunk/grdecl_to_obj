@@ -9,11 +9,13 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QGroupBox>
+#include <QAbstractItemView>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QShortcut>
 #include <QSize>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -68,12 +70,38 @@ QString stage_label(const char* stage) {
     return QString::fromStdString(name);
 }
 
+// Список выпадающего поля живёт в отдельном popup-окне. Его фон оформляется
+// правилом QMenu в style.qss (иначе остаются чёрные полосы), системную тень
+// отключаем, а строки делаем высокими, чтобы по ним можно было попадать пальцем.
+class ComboItemDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem& option,
+                   const QModelIndex& index) const override {
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        size.setHeight(std::max(size.height(), 44));
+        return size;
+    }
+};
+
+void prepare_combo_popup(QComboBox* combo) {
+    if (combo == nullptr || combo->view() == nullptr) return;
+    combo->setItemDelegate(new ComboItemDelegate(combo));
+    QWidget* popup = combo->view()->window();
+    if (popup != nullptr && popup != combo) {
+        // Тень popup-окна на части платформ рисуется чёрной.
+        popup->setWindowFlag(Qt::NoDropShadowWindowHint, true);
+        popup->setAttribute(Qt::WA_TranslucentBackground, false);
+    }
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("GRDECL Viewer");
     resize(1600, 900);
-    setMinimumSize(1200, 720);
+    setMinimumSize(1024, 600);
     setup_ui();
     show_welcome_box();
 }
@@ -533,6 +561,11 @@ void MainWindow::setup_ui() {
     contentStack->setCurrentWidget(homePage);
 
     apply_import_mode();
+    // Все выпадающие списки созданы: убираем чёрную рамку popup и увеличиваем
+    // строки под касание.
+    for (QComboBox* combo : findChildren<QComboBox*>()) {
+        prepare_combo_popup(combo);
+    }
     mainLayout->addWidget(navPanel);
     mainLayout->addWidget(contentStack, 1);
     setCentralWidget(centralWidget);
