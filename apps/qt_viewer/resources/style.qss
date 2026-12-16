@@ -26,6 +26,10 @@ QWidget#navPanel {
 
 QPushButton#navButton {
     padding: 0;
+    min-width: 320px;
+    max-width: 320px;
+    min-height: 100px;
+    max-height: 100px;
     background: #D9DDE2;
     border: 2px solid #18252F;
     border-radius: 24px;
@@ -49,6 +53,10 @@ QPushButton#navButton:checked {
 
 QPushButton#exitButton {
     padding: 0;
+    min-width: 320px;
+    max-width: 320px;
+    min-height: 100px;
+    max-height: 100px;
     background: #D9DDE2;
     border: 2px solid #18252F;
     border-radius: 24px;
@@ -305,9 +313,8 @@ QSpinBox::down-arrow {
 /* Кнопки и флажки                                                     */
 /* ------------------------------------------------------------------ */
 
-/* Кнопки и поля должны ужиматься вместе с панелью: иначе их минимальная
-   ширина обрезается прямоугольником прокрутки. */
-QPushButton,
+/* Поля должны ужиматься вместе с панелью: иначе их минимальная ширина
+   обрезается прямоугольником прокрутки. */
 QComboBox,
 QDoubleSpinBox,
 QSpinBox,
