@@ -783,6 +783,12 @@ namespace GrdeclPlugin
                 formatCombo.Items.Add("PLY (печать)");
             }
             formatCombo.SelectedIndex = 0;
+            if (grid && hasGrid)
+                preview.SetGrid(gridVertices, gridScalars, gridCells);
+            else if (!grid && hasModel)
+                preview.SetMesh(mesh);
+            else
+                preview.SetMesh(null);
             UpdateBuildButton();
         }
 
