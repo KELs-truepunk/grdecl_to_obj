@@ -395,15 +395,6 @@ namespace GrdeclPlugin
             var table = NewTable(page);
 
             formatCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            formatCombo.Items.Add("STL (печать)");
-            formatCombo.Items.Add("OBJ (печать)");
-            formatCombo.Items.Add("PLY (печать)");
-            formatCombo.Items.Add("STL (сетка)");
-            formatCombo.Items.Add("OBJ (сетка)");
-            formatCombo.Items.Add("PLY (сетка)");
-            formatCombo.Items.Add("VTK (сетка)");
-            formatCombo.Items.Add("VTU (сетка)");
-            formatCombo.SelectedIndex = 0;
             formatCombo.SelectedIndexChanged += (s, e) => UpdateSaveButton();
             AddField(table, "Формат:", formatCombo);
 
@@ -776,12 +767,22 @@ namespace GrdeclPlugin
             keywordCombo.Enabled = !grid && !allCellsCheck.Checked;
             codeCombo.Enabled = !grid && !allCellsCheck.Checked;
             buildButton.Text = grid ? "Открыть сетку" : "Построить печатную модель";
-            if (formatCombo.SelectedIndex < 0 || formatCombo.SelectedIndex > 2 ||
-                (grid && formatCombo.SelectedIndex < 3) ||
-                (!grid && formatCombo.SelectedIndex >= 3))
+            formatCombo.Items.Clear();
+            if (grid)
             {
-                formatCombo.SelectedIndex = grid ? 3 : 0;
+                formatCombo.Items.Add("STL (сетка)");
+                formatCombo.Items.Add("OBJ (сетка)");
+                formatCombo.Items.Add("PLY (сетка)");
+                formatCombo.Items.Add("VTK (сетка)");
+                formatCombo.Items.Add("VTU (сетка)");
             }
+            else
+            {
+                formatCombo.Items.Add("STL (печать)");
+                formatCombo.Items.Add("OBJ (печать)");
+                formatCombo.Items.Add("PLY (печать)");
+            }
+            formatCombo.SelectedIndex = 0;
             UpdateBuildButton();
         }
 
@@ -1195,10 +1196,10 @@ namespace GrdeclPlugin
             {
                 switch (index)
                 {
-                    case 4: format = NativeCore.FormatGridObj; extension = ".obj"; break;
-                    case 5: format = NativeCore.FormatGridPly; extension = ".ply"; break;
-                    case 6: format = NativeCore.FormatVtk; extension = ".vtk"; break;
-                    case 7: format = NativeCore.FormatVtu; extension = ".vtu"; break;
+                    case 1: format = NativeCore.FormatGridObj; extension = ".obj"; break;
+                    case 2: format = NativeCore.FormatGridPly; extension = ".ply"; break;
+                    case 3: format = NativeCore.FormatVtk; extension = ".vtk"; break;
+                    case 4: format = NativeCore.FormatVtu; extension = ".vtu"; break;
                     default: format = NativeCore.FormatStl; extension = ".stl"; break;
                 }
             }

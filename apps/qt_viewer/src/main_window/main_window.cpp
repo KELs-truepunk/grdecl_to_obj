@@ -319,7 +319,7 @@ void MainWindow::setup_ui() {
 
     printLayout->addWidget(new QLabel("Размер, мм", printPage));
     printSizeSpin = new QDoubleSpinBox(printPage);
-    printSizeSpin->setRange(10.0, 500.0);
+    printSizeSpin->setRange(10.0, 1000.0);
     printSizeSpin->setValue(140.0);
     printSizeSpin->setSuffix(" мм");
     printLayout->addWidget(printSizeSpin);
