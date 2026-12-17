@@ -400,6 +400,9 @@ int grdecl_model_edit(GrdeclModelC* model, int op, double a, double b,
                 ok = model->editor.remove_small_components(
                     static_cast<size_t>(std::max(0.0, a)));
                 break;
+            case GRDECL_EDIT_SMOOTH:
+                ok = model->editor.smooth(static_cast<int>(a), b);
+                break;
             default:
                 set_error("unknown edit operation");
                 return 0;

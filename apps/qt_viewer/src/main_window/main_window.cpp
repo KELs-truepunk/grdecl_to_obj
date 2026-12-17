@@ -341,7 +341,7 @@ void MainWindow::setup_ui() {
 
     printLayout->addWidget(new QLabel("Шаг по Z, мм", printPage));
     printLayerPitchSpin = new QDoubleSpinBox(printPage);
-    printLayerPitchSpin->setRange(0.1, 10.0);
+    printLayerPitchSpin->setRange(0.0, 10.0);
     printLayerPitchSpin->setSingleStep(0.05);
     printLayerPitchSpin->setDecimals(2);
     printLayerPitchSpin->setValue(0.25);
@@ -414,7 +414,7 @@ void MainWindow::setup_ui() {
     placeRowLayout->addWidget(btnCenter);
     editLayout->addWidget(placeRow);
 
-    editLayout->addWidget(new QLabel("Отсечь полупространство Z <=:", editorPage));
+    editLayout->addWidget(new QLabel("Отсечь Z >:", editorPage));
     editClipSpin = new QDoubleSpinBox(editorPage);
     editClipSpin->setRange(-1e6, 1e6);
     editClipSpin->setDecimals(2);

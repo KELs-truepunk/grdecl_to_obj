@@ -200,6 +200,7 @@ namespace GrdeclPlugin
         public const int EditClip = 5;
         public const int EditKeepLargest = 6;
         public const int EditRemoveSmall = 7;
+        public const int EditSmooth = 8;
 
         public const int FormatStl = 0;
         public const int FormatObj = 1;

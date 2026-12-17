@@ -42,6 +42,19 @@ namespace GrdeclPlugin
         private int[] pixels;
         private float[] depthBuffer;
         private bool dirty = true;
+        private bool showAxes = true;
+
+        public bool ShowAxes
+        {
+            get { return showAxes; }
+            set
+            {
+                if (showAxes == value) return;
+                showAxes = value;
+                dirty = true;
+                Invalidate();
+            }
+        }
 
         public MeshPreview()
         {
@@ -178,7 +191,52 @@ namespace GrdeclPlugin
             {
                 bitmap.UnlockBits(data);
             }
+
+            if (showAxes) DrawAxes(bitmap);
             dirty = false;
+        }
+
+        /// <summary>
+        /// Триада XYZ в левом нижнем углу. Направления берутся из той же
+        /// камеры, что и у модели, чтобы оси не «отставали» при вращении.
+        /// </summary>
+        private void DrawAxes(Bitmap target)
+        {
+            using (var graphics = Graphics.FromImage(target))
+            {
+                int originX = 34;
+                int originY = Height - 34;
+                double cosY = Math.Cos(yaw), sinY = Math.Sin(yaw);
+                double cosP = Math.Cos(pitch), sinP = Math.Sin(pitch);
+                const double length = 28.0;
+
+                DrawAxis(graphics, "X", Color.FromArgb(255, 214, 82, 82),
+                    originX, originY,
+                    originX + cosY * length,
+                    originY - sinY * cosP * length);
+                DrawAxis(graphics, "Y", Color.FromArgb(255, 112, 200, 120),
+                    originX, originY,
+                    originX - sinY * length,
+                    originY - cosY * cosP * length);
+                DrawAxis(graphics, "Z", Color.FromArgb(255, 96, 150, 235),
+                    originX, originY,
+                    originX,
+                    originY + sinP * length);
+            }
+        }
+
+        private static void DrawAxis(Graphics graphics, string label, Color color,
+                                     int x0, int y0, double x1, double y1)
+        {
+            using (var pen = new Pen(color, 2f))
+            {
+                graphics.DrawLine(pen, x0, y0, (float)x1, (float)y1);
+            }
+            using (var font = new Font("Arial", 8f, FontStyle.Bold))
+            using (var brush = new SolidBrush(color))
+            {
+                graphics.DrawString(label, font, brush, (float)x1 + 2, (float)y1 - 6);
+            }
         }
 
         private void DrawTriangles(int triangles)

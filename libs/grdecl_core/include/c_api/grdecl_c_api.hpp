@@ -69,7 +69,9 @@ enum {
     GRDECL_EDIT_CENTER_XY = 4,
     GRDECL_EDIT_CLIP = 5,          // a, b, c — нормаль, d — отступ
     GRDECL_EDIT_KEEP_LARGEST = 6,
-    GRDECL_EDIT_REMOVE_SMALL = 7   // a — минимальный размер тела
+    GRDECL_EDIT_REMOVE_SMALL = 7,   // a — минимальный размер тела
+    // a — итерации Taubin, b — сила; только печатный меш, как в Qt.
+    GRDECL_EDIT_SMOOTH = 8
 };
 
 // Форматы grdecl_model_export.

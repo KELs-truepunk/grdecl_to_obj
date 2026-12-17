@@ -50,6 +50,9 @@ namespace GrdeclPlugin
         private readonly NumericUpDown shiftSpin = new NumericUpDown();
         private readonly NumericUpDown clipSpin = new NumericUpDown();
         private readonly NumericUpDown minPartSpin = new NumericUpDown();
+        private readonly NumericUpDown smoothIterSpin = new NumericUpDown();
+        private readonly NumericUpDown smoothStrengthSpin = new NumericUpDown();
+        private readonly CheckBox showAxesCheck = new CheckBox();
 
         private readonly Button buildButton = new Button();
         private readonly Button cancelButton = new Button();
@@ -72,6 +75,8 @@ namespace GrdeclPlugin
         private bool hasModel;
         private bool busy;
         private int codesRequest;
+        private bool layerPitchUserSet;
+        private bool syncingLayerPitch;
 
         public GrdeclPanel()
         {
@@ -204,6 +209,12 @@ namespace GrdeclPlugin
             AddWide(table, HintLabel(
                 "Файл свойства ищется рядом с deck в paramaters/ или parameters/. " +
                 "Если FLUIDS нет, выберите другой keyword вручную."));
+
+            showAxesCheck.Text = "Показывать оси XYZ";
+            showAxesCheck.AutoSize = true;
+            showAxesCheck.Checked = preview.ShowAxes;
+            showAxesCheck.CheckedChanged += (s, e) => preview.ShowAxes = showAxesCheck.Checked;
+            AddWide(table, showAxesCheck);
             return page;
         }
 
@@ -217,6 +228,21 @@ namespace GrdeclPlugin
             ConfigureSpin(pitchZSpin, 0m, 10m, 0m, 2);
             ConfigureSpin(verticalSpin, 0.01m, 20m, 1m, 2);
 
+            // Как в Qt: пока пользователь не тронул шаг Z, он повторяет XY.
+            pitchXySpin.ValueChanged += (s, e) =>
+            {
+                if (layerPitchUserSet) return;
+                syncingLayerPitch = true;
+                pitchZSpin.Value = pitchXySpin.Value;
+                syncingLayerPitch = false;
+            };
+            pitchZSpin.ValueChanged += (s, e) =>
+            {
+                if (!syncingLayerPitch) layerPitchUserSet = true;
+            };
+            pitchZSpin.Value = pitchXySpin.Value;
+            layerPitchUserSet = false;
+
             AddField(table, "Размер, мм:", sizeSpin);
             AddField(table, "Шаг XY, мм:", pitchXySpin);
             AddField(table, "Шаг Z, мм:", pitchZSpin);
@@ -227,7 +253,7 @@ namespace GrdeclPlugin
             largestCheck.AutoSize = true;
             AddWide(table, largestCheck);
 
-            AddWide(table, HintLabel("Шаг Z = 0 означает «как шаг XY»."));
+            AddWide(table, HintLabel("Шаг Z = 0 означает «как шаг XY»; пока поле не тронуто, оно повторяет шаг XY."));
             return page;
         }
 
@@ -300,6 +326,27 @@ namespace GrdeclPlugin
                 async (s, e) => await RunEdit(NativeCore.EditRemoveSmall,
                     (double)minPartSpin.Value, 0.0, 0.0, 0.0, "Удаление мелких тел"));
             AddField(table, "Мин. тело, трианг.:", removeRow);
+
+            // Taubin-сглаживание печатного меша: как в Qt, 1–20 итераций.
+            ConfigureSpin(smoothIterSpin, 1m, 20m, 2m, 0);
+            ConfigureSpin(smoothStrengthSpin, 0.05m, 1m, 0.5m, 2);
+            var smoothRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                WrapContents = false
+            };
+            smoothRow.Controls.Add(smoothIterSpin);
+            smoothRow.Controls.Add(smoothStrengthSpin);
+            var smoothButton = new Button { Text = "Сгладить поверхность" };
+            smoothButton.Click += async (s, e) => await RunEdit(
+                NativeCore.EditSmooth,
+                (double)smoothIterSpin.Value, (double)smoothStrengthSpin.Value,
+                0.0, 0.0, "Сглаживание поверхности");
+            smoothRow.Controls.Add(smoothButton);
+            AddWide(table, smoothRow);
+            AddWide(table, HintLabel(
+                "Сглаживание работает только для печатной модели; watertight сохраняется."));
 
             editorStatus.AutoSize = false;
             editorStatus.Height = 72;
@@ -555,13 +602,17 @@ namespace GrdeclPlugin
             string deck = deckBox.Text.Trim();
             if (!File.Exists(deck)) return;
             string found = NativeCore.FindPropertyFile(deck, "FLUIDS");
+            if (string.IsNullOrEmpty(found))
+            {
+                found = NativeCore.FindPropertyFile(deck, "PORO");
+            }
             if (!string.IsNullOrEmpty(found))
             {
                 propertyBox.Text = found;
             }
             else
             {
-                LogError("FLUIDS не найден рядом с deck — выберите файл свойства вручную.");
+                LogError("FLUIDS/PORO не найден рядом с deck — выберите файл свойства вручную.");
             }
             PopulateKeywords();
         }

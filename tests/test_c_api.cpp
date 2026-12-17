@@ -197,6 +197,15 @@ int main() {
                   stats.max_x == base_max_x,
               "c_api: reset restored");
 
+        // Taubin-сглаживание доступно через C API (как кнопка в Qt).
+        check(grdecl_model_edit(model, GRDECL_EDIT_SMOOTH, 2.0, 0.5,
+                                0.0, 0.0) == 1,
+              std::string("c_api: model smooth (") + grdecl_last_error() + ")");
+        check(grdecl_model_stats(model, &stats) == 1 &&
+                  stats.watertight == 1 && stats.can_undo == 1,
+              "c_api: smooth keeps watertight and is undoable");
+        check(grdecl_model_undo(model) == 1, "c_api: smooth undo");
+
         GrdeclMeshC model_mesh;
         check(grdecl_model_mesh(model, &model_mesh) == 1 &&
                   model_mesh.triangle_count == stats.triangle_count,
