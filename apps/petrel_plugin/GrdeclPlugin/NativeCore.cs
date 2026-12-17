@@ -105,6 +105,29 @@ namespace GrdeclPlugin
             public string property_keyword;
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+        public struct GridMesh
+        {
+            public IntPtr vertices;      // 24 float на ячейку
+            public int cell_count;
+            public IntPtr scalars;
+            public int scalar_count;
+            public IntPtr cell_indices;
+            public int index_count;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct GridStats
+        {
+            public int dim_x, dim_y, dim_z;
+            public int total_cells;
+            public int active_cells;
+            public int can_undo;
+            public int can_redo;
+            public double min_x, min_y, min_z;
+            public double max_x, max_y, max_z;
+        }
+
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern int grdecl_find_property_file(
             string deckPath, string keyword, StringBuilder output, int outputSize);
@@ -205,6 +228,131 @@ namespace GrdeclPlugin
         public const int FormatStl = 0;
         public const int FormatObj = 1;
         public const int FormatPly = 2;
+        public const int FormatGridObj = 3;
+        public const int FormatGridPly = 4;
+        public const int FormatVtk = 5;
+        public const int FormatVtu = 6;
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr grdecl_grid_model_create();
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern void grdecl_grid_model_destroy(IntPtr model);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+        private static extern int grdecl_grid_model_load(
+            IntPtr model, string deckPath, string propertyPath, string keyword,
+            double zScale, int filterReservoir);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int grdecl_grid_model_mesh(IntPtr model, out GridMesh mesh);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern void grdecl_free_grid_mesh(ref GridMesh mesh);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int grdecl_grid_model_edit(
+            IntPtr model, int op, double a, double b, double c, double d);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int grdecl_grid_model_undo(IntPtr model);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int grdecl_grid_model_redo(IntPtr model);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int grdecl_grid_model_reset(IntPtr model);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int grdecl_grid_model_stats(IntPtr model, out GridStats stats);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+        private static extern int grdecl_grid_model_export(IntPtr model, string path, int format);
+
+        public static IntPtr CreateGridModel()
+        {
+            IntPtr model = grdecl_grid_model_create();
+            if (model == IntPtr.Zero)
+                throw new InvalidOperationException("не удалось создать сетку: " + LastError());
+            return model;
+        }
+
+        public static void DestroyGridModel(IntPtr model)
+        {
+            if (model != IntPtr.Zero) grdecl_grid_model_destroy(model);
+        }
+
+        public static void LoadGrid(IntPtr model, string deck, string property,
+                                    string keyword, double zScale, bool reservoirOnly)
+        {
+            if (string.IsNullOrEmpty(property)) property = string.Empty;
+            if (string.IsNullOrEmpty(keyword)) keyword = string.Empty;
+            if (grdecl_grid_model_load(model, deck, property, keyword,
+                                       zScale, reservoirOnly ? 1 : 0) != 1)
+                throw new InvalidOperationException("сетка: " + LastError());
+        }
+
+        public static float[] GridVertices(IntPtr model, out int cells)
+        {
+            GridMesh mesh;
+            if (grdecl_grid_model_mesh(model, out mesh) != 1)
+                throw new InvalidOperationException("сетка: " + LastError());
+            try
+            {
+                cells = mesh.cell_count;
+                if (mesh.vertices == IntPtr.Zero || cells <= 0) return new float[0];
+                var result = new float[cells * 24];
+                Marshal.Copy(mesh.vertices, result, 0, result.Length);
+                return result;
+            }
+            finally
+            {
+                grdecl_free_grid_mesh(ref mesh);
+            }
+        }
+
+        public static float[] GridScalars(IntPtr model, out int count)
+        {
+            GridMesh mesh;
+            if (grdecl_grid_model_mesh(model, out mesh) != 1)
+                throw new InvalidOperationException("сетка: " + LastError());
+            try
+            {
+                count = mesh.scalar_count;
+                if (mesh.scalars == IntPtr.Zero || count <= 0) return new float[0];
+                var result = new float[count];
+                Marshal.Copy(mesh.scalars, result, 0, result.Length);
+                return result;
+            }
+            finally
+            {
+                grdecl_free_grid_mesh(ref mesh);
+            }
+        }
+
+        public static GridStats GridModelStats(IntPtr model)
+        {
+            GridStats stats;
+            if (grdecl_grid_model_stats(model, out stats) != 1)
+                throw new InvalidOperationException("статистика сетки: " + LastError());
+            return stats;
+        }
+
+        public static bool GridEdit(IntPtr model, int op, double a, double b,
+                                    double c, double d)
+        {
+            return grdecl_grid_model_edit(model, op, a, b, c, d) == 1;
+        }
+
+        public static bool GridUndo(IntPtr model) => grdecl_grid_model_undo(model) == 1;
+        public static bool GridRedo(IntPtr model) => grdecl_grid_model_redo(model) == 1;
+        public static bool GridReset(IntPtr model) => grdecl_grid_model_reset(model) == 1;
+
+        public static void ExportGrid(IntPtr model, string path, int format)
+        {
+            if (grdecl_grid_model_export(model, path, format) != 1)
+                throw new InvalidOperationException("экспорт сетки: " + LastError());
+        }
 
         public static string[] ListKeywords(string propertyPath)
         {

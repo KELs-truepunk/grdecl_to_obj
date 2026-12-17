@@ -36,6 +36,9 @@ namespace GrdeclPlugin
 
         private readonly TextBox deckBox = new TextBox();
         private readonly TextBox propertyBox = new TextBox();
+        private readonly ComboBox importModeCombo = new ComboBox();
+        private readonly NumericUpDown zScaleSpin = new NumericUpDown();
+        private readonly CheckBox reservoirCheck = new CheckBox();
         private readonly ComboBox keywordCombo = new ComboBox();
         private readonly ComboBox codeCombo = new ComboBox();
         private readonly CheckBox allCellsCheck = new CheckBox();
@@ -70,6 +73,13 @@ namespace GrdeclPlugin
 
         private CancellationTokenSource cancellation;
         private IntPtr model = IntPtr.Zero;
+        private IntPtr gridModel = IntPtr.Zero;
+        private float[] gridVertices;
+        private float[] gridScalars;
+        private int gridCells;
+        private NativeCore.GridStats lastGridStats;
+        private bool hasGrid;
+        private bool GridMode { get { return importModeCombo.SelectedIndex == 0; } }
         private double[] mesh;
         private NativeCore.Stats lastStats;
         private bool hasModel;
@@ -87,6 +97,7 @@ namespace GrdeclPlugin
             Text = "GRDECL";
             Name = "GRDECL";
             BuildUi();
+            UpdateModeUi();
             UpdateStatus(null);
             UpdateBuildButton();
         }
@@ -172,6 +183,13 @@ namespace GrdeclPlugin
             var page = NewTab("Данные");
             var table = NewTable(page);
 
+            importModeCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            importModeCombo.Items.Add("Обычная сетка");
+            importModeCombo.Items.Add("Модель для печати");
+            importModeCombo.SelectedIndex = 0;
+            importModeCombo.SelectedIndexChanged += (s, e) => UpdateModeUi();
+            AddField(table, "Режим:", importModeCombo);
+
             deckBox.ReadOnly = true;
             propertyBox.ReadOnly = true;
             AddField(table, "Deck:", PathRow(deckBox, PickDeck));
@@ -215,6 +233,12 @@ namespace GrdeclPlugin
             showAxesCheck.Checked = preview.ShowAxes;
             showAxesCheck.CheckedChanged += (s, e) => preview.ShowAxes = showAxesCheck.Checked;
             AddWide(table, showAxesCheck);
+
+            ConfigureSpin(zScaleSpin, 1m, 50m, 1m, 2);
+            AddField(table, "Z-Scale:", zScaleSpin);
+            reservoirCheck.Text = "Только коллектор (FLUIDS=5)";
+            reservoirCheck.AutoSize = true;
+            AddWide(table, reservoirCheck);
             return page;
         }
 
@@ -265,12 +289,21 @@ namespace GrdeclPlugin
             undoButton.Text = "Отменить";
             redoButton.Text = "Вернуть";
             resetButton.Text = "Сброс";
-            undoButton.Click += async (s, e) => await RunModelOp(
-                () => NativeCore.Undo(model), "Отмена правки", "Правка отменена.");
-            redoButton.Click += async (s, e) => await RunModelOp(
-                () => NativeCore.Redo(model), "Возврат правки", "Правка возвращена.");
-            resetButton.Click += async (s, e) => await RunModelOp(
-                () => NativeCore.Reset(model), "Сброс правок", "Правки сброшены.");
+            undoButton.Click += async (s, e) =>
+            {
+                if (GridMode && hasGrid) await RunGridOp(NativeCore.GridUndo, "Отмена правки", "Правка отменена.");
+                else await RunModelOp(() => NativeCore.Undo(model), "Отмена правки", "Правка отменена.");
+            };
+            redoButton.Click += async (s, e) =>
+            {
+                if (GridMode && hasGrid) await RunGridOp(NativeCore.GridRedo, "Возврат правки", "Правка возвращена.");
+                else await RunModelOp(() => NativeCore.Redo(model), "Возврат правки", "Правка возвращена.");
+            };
+            resetButton.Click += async (s, e) =>
+            {
+                if (GridMode && hasGrid) await RunGridOp(NativeCore.GridReset, "Сброс правок", "Правки сброшены.");
+                else await RunModelOp(() => NativeCore.Reset(model), "Сброс правок", "Правки сброшены.");
+            };
 
             var undoRow = new FlowLayoutPanel
             {
@@ -363,8 +396,13 @@ namespace GrdeclPlugin
 
             formatCombo.DropDownStyle = ComboBoxStyle.DropDownList;
             formatCombo.Items.Add("STL (печать)");
-            formatCombo.Items.Add("OBJ");
-            formatCombo.Items.Add("PLY");
+            formatCombo.Items.Add("OBJ (печать)");
+            formatCombo.Items.Add("PLY (печать)");
+            formatCombo.Items.Add("STL (сетка)");
+            formatCombo.Items.Add("OBJ (сетка)");
+            formatCombo.Items.Add("PLY (сетка)");
+            formatCombo.Items.Add("VTK (сетка)");
+            formatCombo.Items.Add("VTU (сетка)");
             formatCombo.SelectedIndex = 0;
             formatCombo.SelectedIndexChanged += (s, e) => UpdateSaveButton();
             AddField(table, "Формат:", formatCombo);
@@ -729,11 +767,30 @@ namespace GrdeclPlugin
             UpdateBuildButton();
         }
 
+        private void UpdateModeUi()
+        {
+            bool grid = GridMode;
+            zScaleSpin.Enabled = grid;
+            reservoirCheck.Enabled = grid;
+            allCellsCheck.Enabled = !grid;
+            keywordCombo.Enabled = !grid && !allCellsCheck.Checked;
+            codeCombo.Enabled = !grid && !allCellsCheck.Checked;
+            buildButton.Text = grid ? "Открыть сетку" : "Построить печатную модель";
+            if (formatCombo.SelectedIndex < 0 || formatCombo.SelectedIndex > 2 ||
+                (grid && formatCombo.SelectedIndex < 3) ||
+                (!grid && formatCombo.SelectedIndex >= 3))
+            {
+                formatCombo.SelectedIndex = grid ? 3 : 0;
+            }
+            UpdateBuildButton();
+        }
+
         private void UpdateBuildButton()
         {
+            bool grid = GridMode;
             bool allCells = allCellsCheck.Checked;
             bool ready = !busy && File.Exists(deckBox.Text.Trim()) &&
-                         (allCells ||
+                         (grid || allCells ||
                           (File.Exists(propertyBox.Text.Trim()) &&
                            keywordCombo.SelectedItem is string &&
                            codeCombo.SelectedItem is CodeChoice));
@@ -758,9 +815,104 @@ namespace GrdeclPlugin
             };
         }
 
+        private async Task BuildGridClick()
+        {
+            string deck = deckBox.Text.Trim();
+            if (!File.Exists(deck))
+            {
+                LogError("Укажите существующий .GRDECL.");
+                return;
+            }
+            SetBusy(true);
+            IntPtr created = IntPtr.Zero;
+            try
+            {
+                float[] vertices = null;
+                float[] scalars = null;
+                int cells = 0;
+                int scalarCount = 0;
+                NativeCore.GridStats stats = default(NativeCore.GridStats);
+                string property = propertyBox.Text.Trim();
+                string keyword = keywordCombo.SelectedItem as string;
+                double zScale = (double)zScaleSpin.Value;
+                bool reservoir = reservoirCheck.Checked;
+
+                await Task.Run(() =>
+                {
+                    created = NativeCore.CreateGridModel();
+                    NativeCore.LoadGrid(created, deck, property, keyword,
+                                        zScale, reservoir);
+                    vertices = NativeCore.GridVertices(created, out cells);
+                    scalars = NativeCore.GridScalars(created, out scalarCount);
+                    stats = NativeCore.GridModelStats(created);
+                });
+
+                NativeCore.DestroyGridModel(gridModel);
+                gridModel = created;
+                created = IntPtr.Zero;
+                gridVertices = vertices;
+                gridScalars = scalars;
+                gridCells = cells;
+                hasGrid = gridVertices != null && gridCells > 0;
+                lastGridStats = stats;
+                preview.SetGrid(gridVertices, gridScalars, gridCells);
+                UpdateGridStatus();
+                Log("Сетка загружена: " + stats.active_cells.ToString("N0") +
+                    " активных ячеек из " + stats.total_cells.ToString("N0") + ".");
+            }
+            catch (Exception ex)
+            {
+                LogError("Ошибка загрузки сетки: " + ex.Message);
+            }
+            finally
+            {
+                NativeCore.DestroyGridModel(created);
+                SetBusy(false);
+            }
+        }
+
+        private void UpdateGridStatus()
+        {
+            if (!hasGrid)
+            {
+                statusLabel.Text = "Модель не загружена";
+                editorStatus.Text = "Редактор: сетка не загружена";
+                UpdateEditorButtons();
+                return;
+            }
+            var s = lastGridStats;
+            statusLabel.Text = string.Format(
+                "Обычная сетка\nРазмерность: {0} × {1} × {2}\n" +
+                "Ячеек: {3:N0} / {4:N0}\nГабариты: {5:F1} × {6:F1} × {7:F1}",
+                s.dim_x, s.dim_y, s.dim_z, s.active_cells, s.total_cells,
+                s.max_x - s.min_x, s.max_y - s.min_y, s.max_z - s.min_z);
+            editorStatus.Text = string.Format(
+                "Редактор: сетка, {0:N0} ячеек", s.active_cells);
+            UpdateEditorButtons();
+        }
+
+        private void RefreshGrid(string message)
+        {
+            if (!hasGrid) return;
+            int cells = 0;
+            gridVertices = NativeCore.GridVertices(gridModel, out cells);
+            int scalarCount = 0;
+            gridScalars = NativeCore.GridScalars(gridModel, out scalarCount);
+            gridCells = cells;
+            lastGridStats = NativeCore.GridModelStats(gridModel);
+            preview.SetGrid(gridVertices, gridScalars, gridCells);
+            UpdateGridStatus();
+            Log(message + " Ячеек: " + gridCells.ToString("N0") + ".");
+        }
+
         private async void BuildClick(object sender, EventArgs e)
         {
             if (busy) return;
+            if (GridMode)
+            {
+                await BuildGridClick();
+                return;
+            }
             string deck = deckBox.Text.Trim();
             string property = propertyBox.Text.Trim();
             string keyword = keywordCombo.SelectedItem as string;
@@ -837,6 +989,30 @@ namespace GrdeclPlugin
             Log("Отмена запрошена...");
         }
 
+        private async Task RunGridOp(Func<bool> operation, string caption, string done)
+        {
+            if (!hasGrid || busy) return;
+            SetBusy(true);
+            Log(caption + "...");
+            try
+            {
+                await Task.Run(() =>
+                {
+                    if (!operation())
+                        throw new InvalidOperationException(NativeCore.LastError());
+                });
+                RefreshGrid(done);
+            }
+            catch (Exception ex)
+            {
+                LogError("Ошибка: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
         private async Task RunModelOp(Func<bool> operation, string caption, string done)
         {
             if (!hasModel || busy) return;
@@ -870,6 +1046,11 @@ namespace GrdeclPlugin
         private async Task RunEdit(int op, double a, double b, double c, double d,
                                    string caption)
         {
+            if (GridMode && hasGrid)
+            {
+                await RunGridEdit(op, a, b, c, d, caption);
+                return;
+            }
             if (!hasModel || busy) return;
             SetBusy(true);
             Log(caption + "...");
@@ -887,6 +1068,36 @@ namespace GrdeclPlugin
                 });
                 ApplyModel(built, stats, triangles);
                 Log("Готово: " + triangles.ToString("N0") + " треугольников.");
+            }
+            catch (Exception ex)
+            {
+                LogError("Ошибка: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private async Task RunGridEdit(int op, double a, double b, double c, double d,
+                                       string caption)
+        {
+            if (!hasGrid || busy) return;
+            if (op == NativeCore.EditSmooth)
+            {
+                LogError("Сглаживание доступно только для печатной модели.");
+                return;
+            }
+            SetBusy(true);
+            Log(caption + "...");
+            try
+            {
+                await Task.Run(() =>
+                {
+                    if (!NativeCore.GridEdit(gridModel, op, a, b, c, d))
+                        throw new InvalidOperationException(NativeCore.LastError());
+                });
+                RefreshGrid("Готово.");
             }
             catch (Exception ex)
             {
@@ -948,16 +1159,18 @@ namespace GrdeclPlugin
 
         private void UpdateEditorButtons()
         {
-            bool ready = hasModel && !busy;
-            undoButton.Enabled = ready && lastStats.can_undo != 0;
-            redoButton.Enabled = ready && lastStats.can_redo != 0;
+            bool ready = (GridMode ? hasGrid : hasModel) && !busy;
+            int canUndo = GridMode ? lastGridStats.can_undo : lastStats.can_undo;
+            int canRedo = GridMode ? lastGridStats.can_redo : lastStats.can_redo;
+            undoButton.Enabled = ready && canUndo != 0;
+            redoButton.Enabled = ready && canRedo != 0;
             resetButton.Enabled = ready;
             UpdateSaveButton();
         }
 
         private void UpdateSaveButton()
         {
-            saveButton.Enabled = hasModel && !busy;
+            saveButton.Enabled = (GridMode ? hasGrid : hasModel) && !busy;
         }
 
         private void SetBusy(bool value)
@@ -970,17 +1183,40 @@ namespace GrdeclPlugin
 
         private async void SaveMeshClick(object sender, EventArgs e)
         {
-            if (!hasModel || busy) return;
+            if (busy) return;
+            if (GridMode && !hasGrid) return;
+            if (!GridMode && !hasModel) return;
 
-            int format = formatCombo.SelectedIndex;
-            string extension = format == NativeCore.FormatObj ? ".obj"
-                : format == NativeCore.FormatPly ? ".ply" : ".stl";
+            int index = formatCombo.SelectedIndex;
+            bool grid = GridMode;
+            int format;
+            string extension;
+            if (grid)
+            {
+                switch (index)
+                {
+                    case 4: format = NativeCore.FormatGridObj; extension = ".obj"; break;
+                    case 5: format = NativeCore.FormatGridPly; extension = ".ply"; break;
+                    case 6: format = NativeCore.FormatVtk; extension = ".vtk"; break;
+                    case 7: format = NativeCore.FormatVtu; extension = ".vtu"; break;
+                    default: format = NativeCore.FormatStl; extension = ".stl"; break;
+                }
+            }
+            else
+            {
+                format = index == 1 ? NativeCore.FormatObj
+                    : index == 2 ? NativeCore.FormatPly : NativeCore.FormatStl;
+                extension = format == NativeCore.FormatObj ? ".obj"
+                    : format == NativeCore.FormatPly ? ".ply" : ".stl";
+            }
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Filter = format == NativeCore.FormatObj ? "OBJ (*.obj)|*.obj"
-                    : format == NativeCore.FormatPly ? "PLY (*.ply)|*.ply"
+                dialog.Filter = extension == ".obj" ? "OBJ (*.obj)|*.obj"
+                    : extension == ".ply" ? "PLY (*.ply)|*.ply"
+                    : extension == ".vtk" ? "VTK (*.vtk)|*.vtk"
+                    : extension == ".vtu" ? "VTU (*.vtu)|*.vtu"
                     : "STL (*.stl)|*.stl";
-                dialog.FileName = "grdecl_print" + extension;
+                dialog.FileName = (grid ? "grdecl_grid" : "grdecl_print") + extension;
                 dialog.AddExtension = true;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
@@ -988,7 +1224,11 @@ namespace GrdeclPlugin
                 try
                 {
                     string path = dialog.FileName;
-                    await Task.Run(() => NativeCore.ExportModel(model, path, format));
+                    await Task.Run(() =>
+                    {
+                        if (grid) NativeCore.ExportGrid(gridModel, path, format);
+                        else NativeCore.ExportModel(model, path, format);
+                    });
                     Log("Сохранено: " + path);
                 }
                 catch (Exception ex)
@@ -1010,6 +1250,8 @@ namespace GrdeclPlugin
                 cancellation?.Dispose();
                 NativeCore.DestroyModel(model);
                 model = IntPtr.Zero;
+                NativeCore.DestroyGridModel(gridModel);
+                gridModel = IntPtr.Zero;
             }
             base.Dispose(disposing);
         }

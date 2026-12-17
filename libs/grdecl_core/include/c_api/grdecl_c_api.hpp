@@ -74,11 +74,20 @@ enum {
     GRDECL_EDIT_SMOOTH = 8
 };
 
-// Форматы grdecl_model_export.
+// Форматы grdecl_model_export (печатный меш).
 enum {
     GRDECL_FORMAT_STL = 0,
     GRDECL_FORMAT_OBJ = 1,
     GRDECL_FORMAT_PLY = 2
+};
+
+// Дополнительные форматы для grdecl_grid_model_export (обычная сетка).
+// Значения продолжают общий список, чтобы не ломать старые вызовы.
+enum {
+    GRDECL_FORMAT_GRID_OBJ = 3,
+    GRDECL_FORMAT_GRID_PLY = 4,
+    GRDECL_FORMAT_VTK = 5,
+    GRDECL_FORMAT_VTU = 6
 };
 
 // Возвращает 1, если файл найден, 0 в противном случае.
@@ -150,6 +159,62 @@ GRDECL_API int grdecl_model_export(const GrdeclModelC* model,
 
 // Текст последней ошибки для логирования в Petrel.
 GRDECL_API const char* grdecl_last_error();
+
+// ---------------------------------------------------------------------------
+// Обычная corner-point сетка (режим «Данные» Qt-просмотрщика).
+// Позволяет плагину показывать и редактировать сетку, а не только печатный меш.
+// ---------------------------------------------------------------------------
+
+struct GrdeclGridMeshC {
+    float* vertices;      // 24 float (8 точек) на ячейку
+    int cell_count;
+    float* scalars;       // по одному значению свойства на ячейку
+    int scalar_count;
+    int* cell_indices;    // номер ячейки полной сетки для каждого блока
+    int index_count;
+};
+
+struct GrdeclGridStatsC {
+    int dim_x, dim_y, dim_z;
+    int total_cells;
+    int active_cells;
+    int can_undo;
+    int can_redo;
+    double min_x, min_y, min_z;
+    double max_x, max_y, max_z;
+};
+
+typedef struct GrdeclGridModelC GrdeclGridModelC;
+
+GRDECL_API GrdeclGridModelC* grdecl_grid_model_create(void);
+GRDECL_API void grdecl_grid_model_destroy(GrdeclGridModelC* model);
+
+// filter_reservoir=1 оставляет только ячейки со свойством == 5 (FLUIDS).
+// z_scale — множитель глубины, как поле Z-Scale в Qt.
+GRDECL_API int grdecl_grid_model_load(GrdeclGridModelC* model,
+                                      const char* deck_path,
+                                      const char* property_path,
+                                      const char* keyword,
+                                      double z_scale,
+                                      int filter_reservoir);
+
+GRDECL_API void grdecl_free_grid_mesh(GrdeclGridMeshC* mesh);
+GRDECL_API int grdecl_grid_model_mesh(const GrdeclGridModelC* model,
+                                      GrdeclGridMeshC* mesh);
+
+// Те же операции редактора, что и для печатного меша. SCALE/CLIP и т.д.
+// работают с GridState; SMOOTH неприменим и вернёт 0.
+GRDECL_API int grdecl_grid_model_edit(GrdeclGridModelC* model, int op,
+                                      double a, double b, double c, double d);
+GRDECL_API int grdecl_grid_model_undo(GrdeclGridModelC* model);
+GRDECL_API int grdecl_grid_model_redo(GrdeclGridModelC* model);
+GRDECL_API int grdecl_grid_model_reset(GrdeclGridModelC* model);
+GRDECL_API int grdecl_grid_model_stats(const GrdeclGridModelC* model,
+                                       GrdeclGridStatsC* stats);
+
+// GRDECL_FORMAT_GRID_OBJ/PLY/VTK/VTU и GRDECL_FORMAT_STL (сетка в STL).
+GRDECL_API int grdecl_grid_model_export(const GrdeclGridModelC* model,
+                                        const char* path, int format);
 
 #ifdef __cplusplus
 } // extern "C"

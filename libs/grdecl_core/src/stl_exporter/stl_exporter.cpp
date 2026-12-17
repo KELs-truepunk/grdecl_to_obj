@@ -28,7 +28,7 @@ static Vector3 compute_normal(const Vector3& p1, const Vector3& p2, const Vector
 }
 
 bool StlExporter::export_to_stl(const std::string& filepath,
-    std::vector<float>& vertices) {
+    const std::vector<float>& vertices) {
     // На одну ячейку должны приходиться 8 вершин, по 3 координаты у каждой.
     if (vertices.empty() || vertices.size() % 24 != 0) {
         std::cerr << "[-] StlExporter: Invalid or empty vertices vector." << std::endl;

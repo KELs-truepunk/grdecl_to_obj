@@ -44,6 +44,19 @@ namespace GrdeclPlugin
         private bool dirty = true;
         private bool showAxes = true;
 
+        private float[] gridVertices;
+        private float[] gridScalars;
+        private int gridCells;
+        private double gridCenterX, gridCenterY, gridCenterZ;
+        private double gridSpan = 1.0;
+
+        private static readonly int[,] CellEdges = new int[,]
+        {
+            {0,1},{1,2},{2,3},{3,0},
+            {4,5},{5,6},{6,7},{7,4},
+            {0,4},{1,5},{2,6},{3,7}
+        };
+
         public bool ShowAxes
         {
             get { return showAxes; }
@@ -73,10 +86,56 @@ namespace GrdeclPlugin
         public void SetMesh(double[] mesh)
         {
             vertices = mesh;
+            gridVertices = null;
+            gridScalars = null;
+            gridCells = 0;
             RecomputeBounds();
             zoom = 1.0;
             dirty = true;
             Invalidate();
+        }
+
+        /// <summary>
+        /// Обычная сетка: восемь точек (24 float) на ячейку и скалярproperty.
+        /// Для больших моделей рисуется равномерно прореженный каркас,
+        /// иначе программный рендер в dockable-панели будет тормозить.
+        /// </summary>
+        public void SetGrid(float[] cellVertices, float[] cellScalars, int cellCount)
+        {
+            vertices = null;
+            gridVertices = cellVertices;
+            gridScalars = cellScalars;
+            gridCells = cellCount;
+            RecomputeGridBounds();
+            zoom = 1.0;
+            dirty = true;
+            Invalidate();
+        }
+
+        private void RecomputeGridBounds()
+        {
+            if (gridVertices == null || gridVertices.Length < 24)
+            {
+                gridCenterX = gridCenterY = gridCenterZ = 0.0;
+                gridSpan = 1.0;
+                return;
+            }
+            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
+            for (int i = 0; i < gridVertices.Length; i += 3)
+            {
+                minX = Math.Min(minX, gridVertices[i]);
+                minY = Math.Min(minY, gridVertices[i + 1]);
+                minZ = Math.Min(minZ, gridVertices[i + 2]);
+                maxX = Math.Max(maxX, gridVertices[i]);
+                maxY = Math.Max(maxY, gridVertices[i + 1]);
+                maxZ = Math.Max(maxZ, gridVertices[i + 2]);
+            }
+            gridCenterX = (minX + maxX) / 2.0;
+            gridCenterY = (minY + maxY) / 2.0;
+            gridCenterZ = (minZ + maxZ) / 2.0;
+            gridSpan = Math.Max(maxX - minX, Math.Max(maxY - minY, maxZ - minZ));
+            if (gridSpan < 1e-9) gridSpan = 1.0;
         }
 
         private void RecomputeBounds()
@@ -140,46 +199,118 @@ namespace GrdeclPlugin
 
             if (vertices != null && vertices.Length >= 9)
             {
-                int pointCount = vertices.Length / 3;
-                if (viewX == null || viewX.Length < pointCount)
-                {
-                    rotX = new float[pointCount];
-                    rotY = new float[pointCount];
-                    viewX = new float[pointCount];
-                    viewY = new float[pointCount];
-                    viewZ = new float[pointCount];
-                }
+                DrawTriangleMesh();
+            }
+            else if (gridVertices != null && gridVertices.Length >= 24)
+            {
+                DrawGridMesh();
+            }
+            FlushBitmap();
+        }
 
-                double cosY = Math.Cos(yaw), sinY = Math.Sin(yaw);
-                double cosP = Math.Cos(pitch), sinP = Math.Sin(pitch);
-                double scale = FitScale();
-                double halfW = Width / 2.0;
-                double halfH = Height / 2.0;
-
-                // Поворот вокруг Z (yaw), затем наклон (pitch). Камера смотрит
-                // вдоль -viewZ: чем больше viewZ, тем ближе точка.
-                for (int v = 0; v < pointCount; ++v)
-                {
-                    int offset = v * 3;
-                    double x = vertices[offset] - centerX;
-                    double y = vertices[offset + 1] - centerY;
-                    double z = vertices[offset + 2] - centerZ;
-
-                    double rx = x * cosY - y * sinY;
-                    double ry = x * sinY + y * cosY;
-                    double py = ry * cosP - z * sinP;
-                    double pz = ry * sinP + z * cosP;
-
-                    rotX[v] = (float)rx;
-                    rotY[v] = (float)py;
-                    viewZ[v] = (float)pz;
-                    viewX[v] = (float)(halfW + rx * scale);
-                    viewY[v] = (float)(halfH - py * scale);
-                }
-
-                DrawTriangles(pointCount / 3);
+        private void DrawTriangleMesh()
+        {
+            int pointCount = vertices.Length / 3;
+            if (viewX == null || viewX.Length < pointCount)
+            {
+                rotX = new float[pointCount];
+                rotY = new float[pointCount];
+                viewX = new float[pointCount];
+                viewY = new float[pointCount];
+                viewZ = new float[pointCount];
             }
 
+            double cosY = Math.Cos(yaw), sinY = Math.Sin(yaw);
+            double cosP = Math.Cos(pitch), sinP = Math.Sin(pitch);
+            double scale = FitScale();
+            double halfW = Width / 2.0;
+            double halfH = Height / 2.0;
+
+            // Поворот вокруг Z (yaw), затем наклон (pitch). Камера смотрит
+            // вдоль -viewZ: чем больше viewZ, тем ближе точка.
+            for (int v = 0; v < pointCount; ++v)
+            {
+                int offset = v * 3;
+                double x = vertices[offset] - centerX;
+                double y = vertices[offset + 1] - centerY;
+                double z = vertices[offset + 2] - centerZ;
+
+                double rx = x * cosY - y * sinY;
+                double ry = x * sinY + y * cosY;
+                double py = ry * cosP - z * sinP;
+                double pz = ry * sinP + z * cosP;
+
+                rotX[v] = (float)rx;
+                rotY[v] = (float)py;
+                viewZ[v] = (float)pz;
+                viewX[v] = (float)(halfW + rx * scale);
+                viewY[v] = (float)(halfH - py * scale);
+            }
+
+            DrawTriangles(pointCount / 3);
+        }
+
+        private void DrawGridMesh()
+        {
+            if (Width <= 0 || Height <= 0) return;
+            int points = gridVertices.Length / 3;
+            if (viewX == null || viewX.Length < points)
+            {
+                rotX = new float[points];
+                rotY = new float[points];
+                viewX = new float[points];
+                viewY = new float[points];
+                viewZ = new float[points];
+            }
+
+            double cosY = Math.Cos(yaw), sinY = Math.Sin(yaw);
+            double cosP = Math.Cos(pitch), sinP = Math.Sin(pitch);
+            double scale = Math.Min(Width, Height) * 0.92 / gridSpan * zoom;
+            double halfW = Width / 2.0;
+            double halfH = Height / 2.0;
+            for (int v = 0; v < points; ++v)
+            {
+                int offset = v * 3;
+                double x = gridVertices[offset] - gridCenterX;
+                double y = gridVertices[offset + 1] - gridCenterY;
+                double z = gridVertices[offset + 2] - gridCenterZ;
+                double rx = x * cosY - y * sinY;
+                double ry = x * sinY + y * cosY;
+                double py = ry * cosP - z * sinP;
+                double pz = ry * sinP + z * cosP;
+                rotX[v] = (float)rx;
+                rotY[v] = (float)py;
+                viewZ[v] = (float)pz;
+                viewX[v] = (float)(halfW + rx * scale);
+                viewY[v] = (float)(halfH - py * scale);
+            }
+
+            // Каркас большого месторождения прореживаем: иначе GDI+ на каждый
+            // кадр камеры рисует миллионы линий.
+            int stride = Math.Max(1, gridCells / 6000);
+            using (var graphics = Graphics.FromImage(bitmap))
+            using (var grayPen = new Pen(Color.FromArgb(180, 150, 160, 175), 1f))
+            using (var oilPen = new Pen(Color.FromArgb(230, 220, 140, 60), 1.5f))
+            {
+                for (int cell = 0; cell < gridCells; ++cell += stride)
+                {
+                    bool reservoir = gridScalars != null && cell < gridScalars.Length &&
+                                     gridScalars[cell] >= 4.5f && gridScalars[cell] <= 5.5f;
+                    Pen pen = reservoir ? oilPen : grayPen;
+                    int b = cell * 8;
+                    for (int e = 0; e < CellEdges.GetLength(0); ++e)
+                    {
+                        int u = CellEdges[e, 0], v = CellEdges[e, 1];
+                        graphics.DrawLine(pen,
+                            viewX[b + u], viewY[b + u],
+                            viewX[b + v], viewY[b + v]);
+                    }
+                }
+            }
+        }
+
+        private void FlushBitmap()
+        {
             var rect = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
             var data = bitmap.LockBits(rect, ImageLockMode.WriteOnly,
                                        PixelFormat.Format32bppArgb);

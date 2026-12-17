@@ -244,6 +244,60 @@ int main() {
         grdecl_model_destroy(model);
     }
 
+    // Обычная сетка через C API (режим «Данные» Qt-просмотрщика).
+    GrdeclGridModelC* grid = grdecl_grid_model_create();
+    check(grid != nullptr, "c_api: grid model created");
+    if (grid != nullptr) {
+        check(grdecl_grid_model_load(grid, deck.string().c_str(), "", "",
+                                     2.0, 0) == 1,
+              std::string("c_api: grid loaded (") + grdecl_last_error() + ")");
+        GrdeclGridStatsC grid_stats;
+        check(grdecl_grid_model_stats(grid, &grid_stats) == 1 &&
+                  grid_stats.dim_x == 1 && grid_stats.dim_y == 1 &&
+                  grid_stats.dim_z == 1 && grid_stats.total_cells == 1 &&
+                  grid_stats.active_cells == 1,
+              "c_api: grid statistics");
+
+        GrdeclGridMeshC grid_mesh;
+        check(grdecl_grid_model_mesh(grid, &grid_mesh) == 1 &&
+                  grid_mesh.cell_count == 1 && grid_mesh.vertices != nullptr,
+              "c_api: grid mesh copy");
+        grdecl_free_grid_mesh(&grid_mesh);
+        check(grid_mesh.vertices == nullptr && grid_mesh.cell_count == 0,
+              "c_api: grid mesh freed");
+
+        const double grid_min_z = grid_stats.min_z;
+        check(grdecl_grid_model_edit(grid, GRDECL_EDIT_TRANSLATE,
+                                     0.0, 0.0, 10.0, 0.0) == 1,
+              "c_api: grid translate");
+        check(grdecl_grid_model_stats(grid, &grid_stats) == 1 &&
+                  grid_stats.min_z > grid_min_z && grid_stats.can_undo == 1,
+              "c_api: grid translate applied");
+        check(grdecl_grid_model_undo(grid) == 1, "c_api: grid undo");
+
+        for (int format : {static_cast<int>(GRDECL_FORMAT_STL),
+                           static_cast<int>(GRDECL_FORMAT_GRID_OBJ),
+                           static_cast<int>(GRDECL_FORMAT_GRID_PLY),
+                           static_cast<int>(GRDECL_FORMAT_VTK),
+                           static_cast<int>(GRDECL_FORMAT_VTU)}) {
+            const fs::path out = dir / ("grid_" + std::to_string(format) + ".dat");
+            check(grdecl_grid_model_export(grid, out.string().c_str(), format) == 1 &&
+                      fs::exists(out) && fs::file_size(out) > 0,
+                  std::string("c_api: grid export format ") + std::to_string(format) +
+                      " (" + grdecl_last_error() + ")");
+        }
+
+        // Фильтр коллектора требует свойство с одним значением на ячейку.
+        check(grdecl_grid_model_load(grid, deck.string().c_str(),
+                                     property.string().c_str(), "FLUIDS",
+                                     1.0, 1) == 1,
+              "c_api: grid FLUIDS filter");
+        check(grdecl_grid_model_stats(grid, &grid_stats) == 1 &&
+                  grid_stats.active_cells == 1,
+              "c_api: grid filter keeps reservoir cell");
+        grdecl_grid_model_destroy(grid);
+    }
+
     fs::remove_all(dir);
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";

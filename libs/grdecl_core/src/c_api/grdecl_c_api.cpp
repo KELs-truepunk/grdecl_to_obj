@@ -1,12 +1,21 @@
 #include "c_api/grdecl_c_api.hpp"
 
 #include "editor/mesh_editor.hpp"
+#include "grid_builder/grid_builder.hpp"
+#include "obj_exporter/obj_exporter.hpp"
+#include "parser/deck_validation.hpp"
+#include "parser/parser.hpp"
+#include "ply_exporter/ply_exporter.hpp"
 #include "print/marching_tetrahedra.hpp"
 #include "print/mesh_exporters.hpp"
 #include "print/print_pipeline.hpp"
 #include "print/stl_writer.hpp"
+#include "stl_exporter/stl_exporter.hpp"
+#include "vtk_exporter/vtk_exporter.hpp"
+#include "vtu_exporter/vtu_exporter.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <exception>
 #include <new>
@@ -82,6 +91,40 @@ int write_triangles(const std::string& path, const std::vector<double>& vertices
     return 1;
 }
 
+bool apply_edit(grdecl_editor::MeshEditor& editor, int op,
+                double a, double b, double c, double d) {
+    switch (op) {
+        case GRDECL_EDIT_TRANSLATE:
+            return editor.translate(a, b, c);
+        case GRDECL_EDIT_ROTATE:
+            return editor.rotate(static_cast<int>(a), b);
+        case GRDECL_EDIT_SCALE:
+            return editor.scale(a, b, c);
+        case GRDECL_EDIT_PLACE_ON_TABLE:
+            return editor.place_on_table();
+        case GRDECL_EDIT_CENTER_XY:
+            return editor.center_xy();
+        case GRDECL_EDIT_CLIP: {
+            grdecl_editor::Plane plane;
+            plane.nx = a;
+            plane.ny = b;
+            plane.nz = c;
+            plane.d = d;
+            return editor.clip(plane);
+        }
+        case GRDECL_EDIT_KEEP_LARGEST:
+            return editor.keep_largest_component();
+        case GRDECL_EDIT_REMOVE_SMALL:
+            return editor.remove_small_components(
+                static_cast<size_t>(std::max(0.0, a)));
+        case GRDECL_EDIT_SMOOTH:
+            return editor.smooth(static_cast<int>(a), b);
+        default:
+            set_error("unknown edit operation");
+            return false;
+    }
+}
+
 } // namespace
 
 // Непрозрачный handle для P/Invoke: состояние редактора печатного меша.
@@ -91,6 +134,13 @@ struct GrdeclModelC {
     int selected_cells = 0;
     int bodies = 0;
     std::string property_keyword;
+};
+
+// Обычная corner-point сетка: то же состояние редактора, но с GridState.
+struct GrdeclGridModelC {
+    grdecl_editor::MeshEditor editor;
+    std::vector<int> dims;
+    int total_cells = 0;
 };
 
 extern "C" {
@@ -368,51 +418,13 @@ int grdecl_model_edit(GrdeclModelC* model, int op, double a, double b,
     }
     bool ok = false;
     try {
-        switch (op) {
-            case GRDECL_EDIT_TRANSLATE:
-                ok = model->editor.translate(a, b, c);
-                break;
-            case GRDECL_EDIT_ROTATE:
-                ok = model->editor.rotate(static_cast<int>(a), b);
-                break;
-            case GRDECL_EDIT_SCALE:
-                ok = model->editor.scale(a, b, c);
-                break;
-            case GRDECL_EDIT_PLACE_ON_TABLE:
-                ok = model->editor.place_on_table();
-                break;
-            case GRDECL_EDIT_CENTER_XY:
-                ok = model->editor.center_xy();
-                break;
-            case GRDECL_EDIT_CLIP: {
-                grdecl_editor::Plane plane;
-                plane.nx = a;
-                plane.ny = b;
-                plane.nz = c;
-                plane.d = d;
-                ok = model->editor.clip(plane);
-                break;
-            }
-            case GRDECL_EDIT_KEEP_LARGEST:
-                ok = model->editor.keep_largest_component();
-                break;
-            case GRDECL_EDIT_REMOVE_SMALL:
-                ok = model->editor.remove_small_components(
-                    static_cast<size_t>(std::max(0.0, a)));
-                break;
-            case GRDECL_EDIT_SMOOTH:
-                ok = model->editor.smooth(static_cast<int>(a), b);
-                break;
-            default:
-                set_error("unknown edit operation");
-                return 0;
-        }
+        ok = apply_edit(model->editor, op, a, b, c, d);
     } catch (const std::exception& e) {
         set_error(e.what());
         return 0;
     }
     if (!ok) {
-        set_error("edit operation failed");
+        if (g_last_error.empty()) set_error("edit operation failed");
         return 0;
     }
     return 1;
@@ -509,6 +521,346 @@ int grdecl_model_export(const GrdeclModelC* model, const char* path,
         return 0;
     }
     return write_triangles(path, model->editor.print().triangles, format);
+}
+
+GrdeclGridModelC* grdecl_grid_model_create(void) {
+    g_last_error.clear();
+    return new (std::nothrow) GrdeclGridModelC();
+}
+
+void grdecl_grid_model_destroy(GrdeclGridModelC* model) {
+    delete model;
+}
+
+int grdecl_grid_model_load(GrdeclGridModelC* model,
+                           const char* deck_path,
+                           const char* property_path,
+                           const char* keyword,
+                           double z_scale,
+                           int filter_reservoir) {
+    g_last_error.clear();
+    if (model == nullptr || deck_path == nullptr) {
+        set_error("invalid argument");
+        return 0;
+    }
+    try {
+        Parser parser(deck_path);
+        if (!parser.load()) {
+            set_error(std::string("cannot open ") + deck_path);
+            return 0;
+        }
+        const std::vector<int> dims = parser.get_specgrid();
+        if (dims.size() != 3 || dims[0] <= 0 || dims[1] <= 0 || dims[2] <= 0) {
+            set_error("SPECGRID is missing or invalid");
+            return 0;
+        }
+        const size_t total = static_cast<size_t>(dims[0]) *
+                             static_cast<size_t>(dims[1]) *
+                             static_cast<size_t>(dims[2]);
+
+        std::vector<Parser::KeywordRequest> requests;
+        for (const char* name : {"COORD", "ZCORN", "ACTNUM"}) {
+            Parser::KeywordRequest request;
+            request.keyword = name;
+            requests.push_back(request);
+        }
+        const bool has_keyword = keyword != nullptr && keyword[0] != '\0';
+        if (has_keyword) {
+            Parser::KeywordRequest request;
+            request.keyword = keyword;
+            requests.push_back(request);
+        }
+        parser.parse_keywords(requests);
+
+        grdecl_core::DeckArraySizes sizes;
+        sizes.coords = requests[0].values.size();
+        sizes.zcorn = requests[1].values.size();
+        sizes.actnum = requests[2].values.size();
+        std::string error;
+        if (!grdecl_core::validate_deck_sizes(dims, sizes, error)) {
+            set_error(error);
+            return 0;
+        }
+
+        std::vector<float> prop_values;
+        if (has_keyword) {
+            prop_values = requests[3].values;
+            if (prop_values.empty() && property_path != nullptr &&
+                property_path[0] != '\0') {
+                Parser prop(property_path);
+                if (!prop.load()) {
+                    set_error(std::string("cannot open property file ") + property_path);
+                    return 0;
+                }
+                prop_values = prop.parse_keyword(keyword);
+            }
+            if (!prop_values.empty() &&
+                !grdecl_core::validate_property_size(
+                    dims, prop_values.size(), keyword,
+                    property_path != nullptr ? property_path : "", error)) {
+                set_error(error);
+                return 0;
+            }
+        }
+
+        std::vector<float> actnum = requests[2].values;
+        if (actnum.empty()) actnum.assign(total, 1.0f);
+        if (filter_reservoir != 0) {
+            if (prop_values.size() != total) {
+                set_error("FLUIDS filter requires a property with one value per cell");
+                return 0;
+            }
+            for (size_t i = 0; i < total; ++i) {
+                if (prop_values[i] < 4.5f || prop_values[i] > 5.5f) {
+                    actnum[i] = 0.0f;
+                }
+            }
+        }
+
+        const float z = static_cast<float>(std::max(0.01, z_scale));
+        const auto built = GridBuilder::build_mesh_grid(
+            dims, requests[0].values, requests[1].values, actnum,
+            prop_values, z);
+        if (built.vertices.empty()) {
+            set_error("grid is empty");
+            return 0;
+        }
+
+        grdecl_editor::GridState state;
+        state.dims = dims;
+        state.vertices = built.vertices;
+        state.scalars = built.scalars;
+        state.active.assign(total, 0);
+        for (size_t c = 0; c < total; ++c) {
+            state.active[c] = (c < actnum.size() && actnum[c] >= 0.5f) ? 1 : 0;
+        }
+        for (int k = 0; k < dims[2]; ++k) {
+            for (int j = 0; j < dims[1]; ++j) {
+                for (int i = 0; i < dims[0]; ++i) {
+                    const size_t cell =
+                        (static_cast<size_t>(k) * dims[1] + j) * dims[0] + i;
+                    if (cell < state.active.size() && state.active[cell] != 0) {
+                        state.cell_indices.push_back(cell);
+                    }
+                }
+            }
+        }
+        if (state.cell_indices.empty()) {
+            set_error("no active cells");
+            return 0;
+        }
+        model->editor.set_grid(state);
+        model->dims = dims;
+        model->total_cells = static_cast<int>(total);
+        return 1;
+    } catch (const std::exception& e) {
+        set_error(e.what());
+        return 0;
+    }
+}
+
+void grdecl_free_grid_mesh(GrdeclGridMeshC* mesh) {
+    if (mesh == nullptr) return;
+    delete[] mesh->vertices;
+    delete[] mesh->scalars;
+    delete[] mesh->cell_indices;
+    mesh->vertices = nullptr;
+    mesh->scalars = nullptr;
+    mesh->cell_indices = nullptr;
+    mesh->cell_count = 0;
+    mesh->scalar_count = 0;
+    mesh->index_count = 0;
+}
+
+int grdecl_grid_model_mesh(const GrdeclGridModelC* model,
+                           GrdeclGridMeshC* mesh) {
+    g_last_error.clear();
+    if (model == nullptr || mesh == nullptr) {
+        set_error("invalid argument");
+        return 0;
+    }
+    mesh->vertices = nullptr;
+    mesh->scalars = nullptr;
+    mesh->cell_indices = nullptr;
+    mesh->cell_count = 0;
+    mesh->scalar_count = 0;
+    mesh->index_count = 0;
+    if (model->editor.kind() != grdecl_editor::MeshEditor::Kind::Grid) {
+        set_error("grid model is empty");
+        return 0;
+    }
+    const auto& grid = model->editor.grid();
+    if (grid.vertices.empty()) {
+        set_error("grid is empty");
+        return 0;
+    }
+    mesh->vertices = new (std::nothrow) float[grid.vertices.size()];
+    if (mesh->vertices == nullptr) {
+        set_error("out of memory");
+        return 0;
+    }
+    std::copy(grid.vertices.begin(), grid.vertices.end(), mesh->vertices);
+    mesh->cell_count = static_cast<int>(grid.vertices.size() / 24);
+    if (!grid.scalars.empty()) {
+        mesh->scalars = new (std::nothrow) float[grid.scalars.size()];
+        if (mesh->scalars == nullptr) {
+            grdecl_free_grid_mesh(mesh);
+            set_error("out of memory");
+            return 0;
+        }
+        std::copy(grid.scalars.begin(), grid.scalars.end(), mesh->scalars);
+        mesh->scalar_count = static_cast<int>(grid.scalars.size());
+    }
+    if (!grid.cell_indices.empty()) {
+        mesh->cell_indices = new (std::nothrow) int[grid.cell_indices.size()];
+        if (mesh->cell_indices == nullptr) {
+            grdecl_free_grid_mesh(mesh);
+            set_error("out of memory");
+            return 0;
+        }
+        for (size_t i = 0; i < grid.cell_indices.size(); ++i) {
+            mesh->cell_indices[i] = static_cast<int>(grid.cell_indices[i]);
+        }
+        mesh->index_count = static_cast<int>(grid.cell_indices.size());
+    }
+    return 1;
+}
+
+int grdecl_grid_model_edit(GrdeclGridModelC* model, int op,
+                           double a, double b, double c, double d) {
+    g_last_error.clear();
+    if (model == nullptr) {
+        set_error("invalid argument");
+        return 0;
+    }
+    if (model->editor.kind() != grdecl_editor::MeshEditor::Kind::Grid) {
+        set_error("grid model is empty");
+        return 0;
+    }
+    if (op == GRDECL_EDIT_SMOOTH) {
+        set_error("smoothing is only available for the print mesh");
+        return 0;
+    }
+    bool ok = false;
+    try {
+        ok = apply_edit(model->editor, op, a, b, c, d);
+    } catch (const std::exception& e) {
+        set_error(e.what());
+        return 0;
+    }
+    if (!ok) {
+        if (g_last_error.empty()) set_error("edit operation failed");
+        return 0;
+    }
+    return 1;
+}
+
+int grdecl_grid_model_undo(GrdeclGridModelC* model) {
+    if (model == nullptr) return 0;
+    return model->editor.undo() ? 1 : 0;
+}
+
+int grdecl_grid_model_redo(GrdeclGridModelC* model) {
+    if (model == nullptr) return 0;
+    return model->editor.redo() ? 1 : 0;
+}
+
+int grdecl_grid_model_reset(GrdeclGridModelC* model) {
+    if (model == nullptr) return 0;
+    if (model->editor.kind() == grdecl_editor::MeshEditor::Kind::None) return 0;
+    model->editor.reset();
+    return 1;
+}
+
+int grdecl_grid_model_stats(const GrdeclGridModelC* model,
+                            GrdeclGridStatsC* stats) {
+    g_last_error.clear();
+    if (model == nullptr || stats == nullptr) {
+        set_error("invalid argument");
+        return 0;
+    }
+    if (model->editor.kind() != grdecl_editor::MeshEditor::Kind::Grid) {
+        set_error("grid model is empty");
+        return 0;
+    }
+    const auto& grid = model->editor.grid();
+    if (grid.dims.size() == 3) {
+        stats->dim_x = grid.dims[0];
+        stats->dim_y = grid.dims[1];
+        stats->dim_z = grid.dims[2];
+    } else {
+        stats->dim_x = stats->dim_y = stats->dim_z = 0;
+    }
+    stats->total_cells = model->total_cells;
+    stats->active_cells = static_cast<int>(grid.cell_indices.size());
+    stats->can_undo = model->editor.can_undo() ? 1 : 0;
+    stats->can_redo = model->editor.can_redo() ? 1 : 0;
+    stats->min_x = stats->min_y = stats->min_z = 0.0;
+    stats->max_x = stats->max_y = stats->max_z = 0.0;
+    if (!grid.vertices.empty()) {
+        stats->min_x = stats->max_x = grid.vertices[0];
+        stats->min_y = stats->max_y = grid.vertices[1];
+        stats->min_z = stats->max_z = grid.vertices[2];
+        for (size_t i = 3; i + 2 < grid.vertices.size(); i += 3) {
+            stats->min_x = std::min(stats->min_x,
+                                    static_cast<double>(grid.vertices[i]));
+            stats->max_x = std::max(stats->max_x,
+                                    static_cast<double>(grid.vertices[i]));
+            stats->min_y = std::min(stats->min_y,
+                                    static_cast<double>(grid.vertices[i + 1]));
+            stats->max_y = std::max(stats->max_y,
+                                    static_cast<double>(grid.vertices[i + 1]));
+            stats->min_z = std::min(stats->min_z,
+                                    static_cast<double>(grid.vertices[i + 2]));
+            stats->max_z = std::max(stats->max_z,
+                                    static_cast<double>(grid.vertices[i + 2]));
+        }
+    }
+    return 1;
+}
+
+int grdecl_grid_model_export(const GrdeclGridModelC* model,
+                             const char* path, int format) {
+    g_last_error.clear();
+    if (model == nullptr || path == nullptr) {
+        set_error("invalid argument");
+        return 0;
+    }
+    if (model->editor.kind() != grdecl_editor::MeshEditor::Kind::Grid) {
+        set_error("grid model is empty");
+        return 0;
+    }
+    const auto& vertices = model->editor.grid().vertices;
+    if (vertices.empty()) {
+        set_error("grid is empty");
+        return 0;
+    }
+    bool ok = false;
+    switch (format) {
+        case GRDECL_FORMAT_STL:
+            ok = StlExporter::export_to_stl(path, vertices);
+            break;
+        case GRDECL_FORMAT_GRID_OBJ:
+            ok = ObjExporter::export_cells(path, vertices, true, 10.0f);
+            break;
+        case GRDECL_FORMAT_GRID_PLY:
+            ok = PlyExporter::export_to_ply(path, vertices, true);
+            break;
+        case GRDECL_FORMAT_VTK:
+            ok = VtkExporter::export_to_vtk(path, vertices);
+            break;
+        case GRDECL_FORMAT_VTU:
+            ok = VtuExporter::export_to_vtu(path, vertices);
+            break;
+        default:
+            set_error("unknown grid export format");
+            return 0;
+    }
+    if (!ok) {
+        set_error(std::string("cannot write ") + path);
+        return 0;
+    }
+    return 1;
 }
 
 const char* grdecl_last_error() {
