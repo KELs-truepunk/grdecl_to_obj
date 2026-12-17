@@ -990,7 +990,7 @@ namespace GrdeclPlugin
             Log("Отмена запрошена...");
         }
 
-        private async Task RunGridOp(Func<bool> operation, string caption, string done)
+        private async Task RunGridOp(Func<IntPtr, bool> operation, string caption, string done)
         {
             if (!hasGrid || busy) return;
             SetBusy(true);
@@ -999,7 +999,7 @@ namespace GrdeclPlugin
             {
                 await Task.Run(() =>
                 {
-                    if (!operation())
+                    if (!operation(gridModel))
                         throw new InvalidOperationException(NativeCore.LastError());
                 });
                 RefreshGrid(done);
